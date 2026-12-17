@@ -20,6 +20,7 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | Move / run / talk | WASD or arrows / Shift / E |
 | Tools / lamp | 1 to 6 / F |
 | Examine / door / hide | X / Q / H |
+| Sound on or off | M |
 | Pause | P or Esc |
 | New night, once this one is over | R |
 
@@ -34,6 +35,6 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | `src/props.js` | Furniture and hiding-place art |
 | `src/ghosts.js` | Entities, evidence and tools |
 | `src/record.js` | Wins, earliest times and named entities, saved in the player's browser |
-| `src/sound.js` | Synthesised sound effects |
+| `src/sound.js` | Sound effects and background atmosphere, made in code with no audio files |
 | `src/levels/` | One data file per place, shared level rules, and `generate.js`, which builds a new floor plan every night |
 | `public/` | Site icon and the picture shown when the link is shared. The tags are in `index.html` |

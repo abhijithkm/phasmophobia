@@ -125,6 +125,7 @@ const KEYS = [
   ['Q', 'Open or shut a door'],
   ['X', 'Examine'],
   ['H', 'Walk to a hiding place'],
+  ['M', 'Sound on or off'],
   ['P or Esc', 'Pause'],
 ];
 
@@ -156,7 +157,8 @@ export default function App() {
   const pickingRef = useRef(true);
   const [night, setNight] = useState(0); // counts new nights, so the casebook starts clean
   const [touch, setTouch] = useState(TOUCH.matches);
-  const [soundOn, setSoundOn] = useState({ started: false, muted: true, volume: sound.volume });
+  const [muted, setMuted] = useState(PREFS.muted === true);
+  const [volume, setVolume] = useState(sound.volume);
   const [bookOpen, setBookOpen] = useState(false); // small screens only: the casebook covers the controls
   const [wholeMap, setWholeMap] = useState(false); // small screens only: the whole plan, or close to the player
   const [toasts, setToasts] = useState([]);
@@ -183,6 +185,7 @@ export default function App() {
   };
 
   const startAt = (i, prepared) => {
+    startSound();
     levelRef.current = i;
     setLevelIdx(i);
     savePrefs({ level: i });
@@ -206,16 +209,20 @@ export default function App() {
     else savePrefs({ guideDone: true });
   };
 
-  // The first click starts audio (browsers require a click); later clicks mute and unmute.
-  const onSoundButton = () => {
-    if (!sound.started) sound.unlock();
-    else sound.setMuted(!sound.muted);
-    setSoundOn({ started: sound.started, muted: sound.muted, volume: sound.volume });
+  // Browsers allow sound only after a click, so Start the night switches it on, unless the player muted it before.
+  const startSound = () => {
+    if (!sound.started && sound.unlock()) sound.setMuted(loadPrefs().muted === true);
+    setMuted(sound.muted);
+  };
+  const toggleSound = () => {
+    if (!sound.started) return;
+    sound.setMuted(!sound.muted);
+    setMuted(sound.muted);
     savePrefs({ muted: sound.muted });
   };
   const onVolume = (v) => {
     sound.setVolume(v);
-    setSoundOn((s) => ({ ...s, volume: v }));
+    setVolume(v);
     savePrefs({ volume: v });
   };
 
@@ -259,6 +266,7 @@ export default function App() {
       if (e.repeat) return;
       if (KEY_TOOL[k]) actionsRef.current.push(KEY_TOOL[k]);
       if (k === 'p' || k === 'escape') togglePause();
+      if (k === 'm') toggleSound();
       // R sits next to E, so it only starts a new night once this one is over.
       if (k === 'r' && gameRef.current.status !== 'playing' && !pickingRef.current) restart();
     };
@@ -271,6 +279,8 @@ export default function App() {
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', onBlur);
+    const onVisible = () => sound.setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisible);
 
     // On small screens the map is larger than its window, so it follows the player.
     const offset = (size, full, pos) => (full <= size ? (size - full) / 2 : Math.min(0, Math.max(size - full, size / 2 - pos * full)));
@@ -305,11 +315,13 @@ export default function App() {
         if (!g.paused && g.status === 'playing') step(g, input, dt);
         if (g.status !== 'playing' && !g.recorded) {
           g.recorded = true;
+          g.events.push({ type: g.status });
           setNews(recordNight({ levelId: g.level.id, won: g.status === 'won', time: g.time, entity: g.ghost.type }));
         }
         // Sounds play right away. Messages are picked up by the 10 Hz update below.
         const evs = g.events.splice(0);
-        for (const ev of evs) sound.play(ev.type);
+        for (const ev of evs) sound.play(ev);
+        sound.setScene(pickingRef.current || pausedRef.current || g.status !== 'playing' ? 'off' : g.hunt.active ? 'hunt' : 'quiet');
         if (evs.length) evBufRef.current.push(...evs);
         draw(ctx, g);
         follow(g);
@@ -319,6 +331,7 @@ export default function App() {
             if (ev.type === 'warning') pushToast('It has woken. Find a hiding place.', 'warn');
             if (ev.type === 'door') pushToast('A door opened or shut.');
             if (ev.type === 'chaseStart') pushToast('It sees you. Break its line of sight.', 'warn');
+            if (ev.type === 'knock' && ev.answer) pushToast('A knock comes back from inside the wall.', 'found');
             if (ev.type === 'evidence') pushToast(`Recorded: ${EVIDENCE[ev.k]}`, 'found');
           }
           setHud(snapshot(g));
@@ -333,6 +346,7 @@ export default function App() {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
@@ -424,10 +438,10 @@ export default function App() {
             ? <button className="danger" onClick={() => restart()}>Yes, lose this night and restart</button>
             : <button onClick={() => setSureRestart(true)}>Restart the night</button>}
           <button onClick={() => showPlaces(true)}>Choose another place</button>
-          <button onClick={onSoundButton}>{!soundOn.started ? 'Turn sound on' : soundOn.muted ? 'Unmute' : 'Mute'}</button>
+          <button onClick={toggleSound}>{muted ? 'Turn sound on' : 'Turn sound off'}</button>
           <label className="vol">
             Volume
-            <input type="range" min="0" max="1" step="0.05" value={soundOn.volume} onChange={(e) => onVolume(parseFloat(e.target.value))} />
+            <input type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => onVolume(parseFloat(e.target.value))} />
           </label>
         </div>
         <dl className="keys">
@@ -461,6 +475,9 @@ export default function App() {
         <span className="state" role="status">
           {hunting ? <><b>{h.hunt.number ? `Hunt ${h.hunt.number} of ${h.hunt.total}` : 'Hunt'}</b>, {STATE_LABEL[h.state] || 'it is awake'}</> : 'Quiet hours'}
         </span>
+        <button className="sound-btn" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} title={muted ? 'Sound is off (M)' : 'Sound is on (M)'}>
+          <Icon name={muted ? 'muted' : 'sound'} />
+        </button>
         <button className="pause-btn" onClick={togglePause} disabled={!h || over || guiding || picking}>Pause</button>
       </header>
 

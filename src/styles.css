@@ -66,6 +66,7 @@ kbd { font: 700 15px/1 var(--body); color: var(--muted); }
 .night-mark.is-open span { color: var(--enamel); }
 .night-end { position: absolute; left: calc(100% + 8px); top: -8px; font: 600 20px/1 var(--display); }
 .state { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.sound-btn { display: grid; place-items: center; width: 44px; padding: 0; margin-right: -14px; }
 .is-hunt .topbar { background: #3c2b6b; }
 .is-hunt .state { color: var(--text); }
 
@@ -268,11 +269,14 @@ canvas { display: block; width: 100%; height: 100%; }
   [data-guide='casebook'] .cb-close { display: none; }
   [data-guide='casebook'] .is-guide { align-items: start; background: none; }
 
-  .topbar { position: relative; flex-wrap: wrap; gap: 0 12px; padding: 6px 10px 8px; }
+  .topbar { position: relative; display: grid; grid-template: "where where sound pause" "clock state state state" / auto 1fr auto auto; gap: 0 10px; padding: 6px 10px 8px; }
+  .where { grid-area: where; }
+  .clock { grid-area: clock; }
   .where, .clock { font-size: 22px; }
   .clock { min-width: 0; }
-  .state { order: 5; width: 100%; margin: 0; font-size: 15px; }
-  .pause-btn { margin-left: auto; }
+  .state { grid-area: state; margin: 0; font-size: 15px; }
+  .sound-btn { grid-area: sound; margin: 0; }
+  .pause-btn { grid-area: pause; }
   .night { position: absolute; inset: auto 0 0; max-width: none; margin: 0; height: 3px; border-radius: 0; }
   .night-mark { top: -4px; height: 7px; }
   .night-mark span, .night-end { display: none; }
@@ -313,10 +317,9 @@ canvas { display: block; width: 100%; height: 100%; }
 
 /* ---------- phones held sideways: walk with the left thumb, act with the right ---------- */
 @media (max-height: 500px) and (orientation: landscape) {
-  .topbar { flex-wrap: nowrap; padding-block: 2px 5px; }
+  .topbar { display: flex; padding-block: 2px 5px; }
   .topbar button { min-height: 36px; padding-block: 4px; }
-  .state { order: 0; width: auto; margin-left: auto; }
-  .pause-btn { margin-left: 0; }
+  .state { margin-left: auto; }
   .table { grid-template-columns: minmax(0, 1fr); padding: 6px 10px; }
   .desk { display: grid; gap: 6px 10px; grid-template-columns: 160px minmax(0, 1fr) 130px; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "walk map acts" "walk status acts" "walk tools acts"; }
   .map-slot { grid-area: map; }

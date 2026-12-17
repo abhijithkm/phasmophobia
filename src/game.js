@@ -89,6 +89,11 @@ export const TUNING = {
     startTypes: 2,        // evidence types that can be recorded before the first hunt
     maxTypes: 3,          // all three types
   },
+  sound: {
+    stepEvery: 0.9,       // tiles between the entity's footsteps
+    hearSteps: 9,         // tiles: how far away the player can hear them
+    bellGap: 3,           // seconds before a tool bell can ring again
+  },
 };
 
 export const ELECTRONICS_RANGE = TUNING.lamp.beamRange * TILE;
@@ -298,6 +303,7 @@ export function createGame(levelIndex = 0, entityName = null) {
 export function toggleFlash(game) {
   if (game.status !== 'playing' || game.time < game.lampLockedUntil) return;
   game.player.flash = !game.player.flash;
+  game.events.push({ type: 'switch' });
 }
 
 // Journal guess. A correct guess identifies the entity and wins.
@@ -542,6 +548,7 @@ function applyTools(game) {
   const g = game.ghost;
   const d = dTiles(game);
   const on = game.tools;
+  const before = { ...game.readings };
 
   // Thermal reader
   game.readings.cold = !!on.thermal && d <= g.coldRange && hasEv(g, 'COLD');
@@ -551,6 +558,12 @@ function applyTools(game) {
 
   // Pocket watch: stops within range
   game.readings.watch = !!on.watch && d <= TUNING.evidence.watchRange && hasEv(g, 'STOP');
+
+  // A tool's bell rings when it starts to sense the entity, not all the time it does.
+  if (Object.keys(before).some((k) => game.readings[k] && !before[k]) && game.time >= (game.bellAt || 0)) {
+    game.bellAt = game.time + TUNING.sound.bellGap;
+    game.events.push({ type: 'bell' });
+  }
 
   // Dust torch: prints the entity left are shown while the torch is on (rings only; evidence needs examining)
   for (const key of Object.keys(game.prints)) {
@@ -787,6 +800,20 @@ function updateEntity(game, dt) {
   }
 }
 
+// The player hears the entity walk during a hunt: louder when near, dull through walls.
+function entitySteps(game, moved) {
+  const g = game.ghost;
+  const p = game.player;
+  const { stepEvery, hearSteps } = TUNING.sound;
+  g.stride = (g.stride || 0) + moved;
+  if (g.stride < stepEvery) return;
+  g.stride = 0;
+  const near = 1 - dTiles(game) / hearSteps;
+  if (near <= 0) return;
+  const side = Math.max(-1, Math.min(1, (g.x - p.x) / TILE / hearSteps));
+  game.events.push({ type: 'entityStep', near, side, muffled: !hasLOS(game, g.x, g.y, p.x, p.y) });
+}
+
 // Hunt schedule and the night clock.
 function updateHunts(game, dt) {
   const g = game.ghost;
@@ -802,6 +829,7 @@ function updateHunts(game, dt) {
       g.path = [];
       g.lodgerHide = null;
       log(game, 'The hunt ends. It goes quiet.');
+      game.events.push({ type: 'huntEnd' });
     }
     return;
   }
@@ -959,6 +987,7 @@ export function step(game, input, dt) {
     else if (a === 'tray') placeTray(game);
     else if (game.tools[a] !== undefined) {
       game.tools[a] = !game.tools[a];
+      game.events.push({ type: 'switch' });
       log(game, `${TOOLS.find((t) => t.key === a).label} ${game.tools[a] ? 'on' : 'off'}.`);
     }
   }
@@ -971,7 +1000,9 @@ export function step(game, input, dt) {
   updateRoomHint(game, dt);
   updateLamp(game, dt);
   updateHunts(game, dt);
+  const { x, y } = game.ghost;
   updateEntity(game, dt);
+  entitySteps(game, dist(x, y, game.ghost.x, game.ghost.y) / TILE);
   updateVisibility(game);
   applyTools(game);
 
@@ -991,7 +1022,9 @@ export function step(game, input, dt) {
 function knock(game) {
   const g = game.ghost;
   game.toolUsedAt.knock = game.time;
-  if (hasEv(g, 'KNOCK') && dTiles(game) <= TUNING.evidence.knockRange) {
+  const answer = hasEv(g, 'KNOCK') && dTiles(game) <= TUNING.evidence.knockRange;
+  game.events.push({ type: 'knock', answer });
+  if (answer) {
     log(game, 'A knock comes back from inside the wall.');
   } else {
     log(game, 'Knock. Silence.');
@@ -1004,6 +1037,7 @@ function placeTray(game) {
   game.toolUsedAt.tray = game.time;
   game.tray = { c: tileOf(p.x), r: tileOf(p.y), marked: false };
   log(game, 'Salt tray placed on the floor.');
+  game.events.push({ type: 'tray' });
   makeNoise(game, TUNING.player.trayNoise, 'tray');
 }
 
