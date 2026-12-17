@@ -110,6 +110,66 @@ function tag(ctx, text, x, y, color) {
   ctx.textBaseline = 'alphabetic';
 }
 
+// The player from above: lime coat, brown hair, and a face on the side they look toward.
+// Drawn facing right, then turned. Feet and arms swing while walking, faster when running.
+let turned = 0;
+function drawPlayer(ctx, game) {
+  const { player: p, time: t, reduceMotion } = game;
+  const off = Math.atan2(Math.sin(p.facing - turned), Math.cos(p.facing - turned));
+  turned += reduceMotion ? off : off * 0.35; // turn the body, do not snap it
+  const swing = p.moving && !reduceMotion ? Math.sin(t * (game.noiseKind === 'run' ? 17 : 11)) : 0;
+  const busy = !!game.examining;
+  const part = (x, y, rx, ry, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  const arm = (side, x, y) => {
+    for (const [width, color] of [[6.5, COL.bg], [4.5, '#9fcf4a']]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(0, side * 8.5);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = COL.bg;
+    ctx.lineWidth = 1;
+    part(x + 1, y, 2.4, 2.4, '#e9b98f');
+  };
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = 'rgba(10,5,18,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(3, 4, 14, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(turned);
+  ctx.scale(1.3, 1.3);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = COL.bg;
+  ctx.lineWidth = 1;
+  part(swing * 6, -4.5, 5, 2.8, '#6b4a35');
+  part(-swing * 6, 4.5, 5, 2.8, '#6b4a35');
+  // Right hand holds the lamp. Both hands reach out while examining.
+  arm(-1, busy ? 10 : 2 - swing * 5, busy ? -4 : -10);
+  if (p.flash) {
+    ctx.fillStyle = '#b4bbd6';
+    ctx.fillRect(10, 4.5, 7, 4);
+    ctx.fillStyle = '#fff6e0';
+    ctx.fillRect(16, 3.5, 2.5, 6);
+  }
+  arm(1, p.flash || busy ? 10 : 2 + swing * 5, p.flash ? 6.5 : busy ? 4 : 10);
+  ctx.strokeStyle = COL.bg;
+  ctx.lineWidth = 1.5;
+  part(-0.5, 0, 6, 10.5, COL.you);
+  ctx.lineWidth = 1;
+  part(2, 0, 5.2, 4.8, '#f0c39a');    // face
+  part(-0.4, 0, 5.2, 5.4, '#7a4a30'); // hair
+  ctx.restore();
+}
+
 function drawGhost(ctx, x, y, t) {
   const bob = Math.sin(t * 6) * 1.5;
   ctx.save();
@@ -678,24 +738,17 @@ export function draw(ctx, game) {
   ctx.strokeStyle = 'rgba(198,245,107,0.35)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+  ctx.arc(p.x, p.y, 19, 0, Math.PI * 2);
   ctx.stroke();
   if (p.mic) {
     ctx.strokeStyle = COL.mint;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = COL.you;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = COL.bg;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  drawPlayer(ctx, game);
   ctx.globalAlpha = 1;
-  tag(ctx, 'YOU', p.x, p.y + 26, COL.you);
+  tag(ctx, 'YOU', p.x, p.y + 33, COL.you);
 
 }
