@@ -6,6 +6,7 @@ import { recordNight } from './record.js';
 import { Board } from './ui/Board.jsx';
 import { Casebook } from './ui/Casebook.jsx';
 import { Places } from './ui/Places.jsx';
+import { Portrait } from './ui/Portrait.jsx';
 import { Icon } from './ui/icons.jsx';
 import { clockText } from './ui/clock.js';
 
@@ -386,9 +387,14 @@ export default function App() {
     }[h.endKind] || 'Dawn came before you named it.';
     return (
       <div className="card end" role="dialog" aria-label="Night over">
-        <h2>{h.status === 'won' ? 'You named it' : 'The night is lost'}</h2>
-        <p>{how} It was the <strong>{h.ghostType.replace(/^The /, '')}</strong>.</p>
-        {endNews()}
+        <div className="end-head">
+          <Portrait name={h.ghostType} />
+          <div>
+            <h2>{h.status === 'won' ? 'You named it' : 'The night is lost'}</h2>
+            <p>{how} It was the <strong>{h.ghostType.replace(/^The /, '')}</strong>.</p>
+            {endNews()}
+          </div>
+        </div>
         <ul className="end-ev">
           {h.ghostEv.map((k) => (
             <li key={k} className={h.found[k] ? 'is-found' : ''}>

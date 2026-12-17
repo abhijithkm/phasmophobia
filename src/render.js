@@ -170,29 +170,87 @@ function drawPlayer(ctx, game) {
   ctx.restore();
 }
 
-function drawGhost(ctx, x, y, t) {
-  const bob = Math.sin(t * 6) * 1.5;
+// The entity from above: a hooded shadow with a torn cloak. All eight look the same here on purpose,
+// because working out which one it is is the game. The result card shows its true form.
+let seen = { game: null, x: 0, y: 0, angle: 0 };
+function drawGhost(ctx, game) {
+  const { ghost: gh, player: p, reduceMotion } = game;
+  const t = reduceMotion ? 0 : game.time;
+  const { x, y } = gh;
+  if (seen.game !== game) seen = { game, x, y, angle: Math.atan2(p.y - y, p.x - x) };
+  const step = Math.hypot(x - seen.x, y - seen.y);
+  if (step > 0.2) {
+    const to = Math.atan2(y - seen.y, x - seen.x) - seen.angle;
+    seen.angle += Math.atan2(Math.sin(to), Math.cos(to)) * (reduceMotion ? 1 : 0.25);
+    seen.x = x;
+    seen.y = y;
+  }
+  const reach = gh.state === 'chase' ? 1 : 0;
   ctx.save();
-  // ring
-  ctx.strokeStyle = 'rgba(169,139,255,0.55)';
+  ctx.translate(x, y);
+  const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 34);
+  glow.addColorStop(0, 'rgba(169,139,255,0.5)');
+  glow.addColorStop(1, 'rgba(169,139,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-34, -34, 68, 68);
+  ctx.rotate(seen.angle);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  // Cloak: wide at the shoulders, trailing behind in torn strips that drift.
+  ctx.beginPath();
+  ctx.moveTo(6, -9);
+  ctx.quadraticCurveTo(0, -17, -10, -14);
+  for (let i = 0; i < 5; i++) {
+    const side = -12 + i * 6;
+    ctx.lineTo(-25 - (i % 2) * 5 + Math.sin(t * 4 + i * 1.7) * 3, side + Math.sin(t * 3 + i) * 1.5);
+    if (i < 4) ctx.lineTo(-16, side + 3);
+  }
+  ctx.lineTo(-10, 14);
+  ctx.quadraticCurveTo(0, 17, 6, 9);
+  ctx.closePath();
+  ctx.fillStyle = '#6f55b8';
+  ctx.fill();
+  ctx.strokeStyle = '#cbbaff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Long arms. They stretch out when it has seen the player.
+  for (const side of [-1, 1]) {
+    const hx = 12 + reach * 10 + Math.sin(t * 5 + side) * 1.5;
+    const hy = side * (11 - reach * 4);
+    ctx.strokeStyle = '#cbbaff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(1, side * 12);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (const f of [-2.5, 0, 2.5]) { ctx.moveTo(hx, hy); ctx.lineTo(hx + 5, hy + f); }
+    ctx.stroke();
+  }
+  // Hood, the dark inside it, and two eyes.
+  ctx.fillStyle = '#8a6fd6';
+  ctx.strokeStyle = '#cbbaff';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(x, y + bob, 17, 0, Math.PI * 2);
-  ctx.stroke();
-  // body
-  ctx.fillStyle = COL.ghost;
-  ctx.beginPath();
-  ctx.arc(x, y + bob, 11, 0, Math.PI * 2);
+  ctx.moveTo(-15, 0);
+  ctx.quadraticCurveTo(-5, -11, 8, -8);
+  ctx.quadraticCurveTo(13, 0, 8, 8);
+  ctx.quadraticCurveTo(-5, 11, -15, 0);
+  ctx.closePath();
   ctx.fill();
-  // tail
-  ctx.strokeStyle = 'rgba(169,139,255,0.8)';
-  ctx.beginPath();
-  ctx.moveTo(x, y + 17 + bob);
-  ctx.lineTo(x, y + 24 + bob);
   ctx.stroke();
+  ctx.fillStyle = '#150d1f';
+  ctx.beginPath();
+  ctx.ellipse(5.5, 0, 4.2, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  for (const side of [-2.6, 2.6]) {
+    ctx.beginPath();
+    ctx.arc(6.5, side, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
-
 
 // Tall pieces block sight, so they cast a shadow and stand out from low ones.
 function drawFurniture(ctx, f) {
@@ -606,8 +664,8 @@ export function draw(ctx, game) {
 
   // The entity is drawn only when the game says it is visible (lamp radius or beam, and line of sight).
   if (gh.visible) {
-    drawGhost(ctx, gh.x, gh.y, game.reduceMotion ? 0 : t);
-    tag(ctx, game.hunt.active ? 'ENTITY · HUNTING' : 'ENTITY', gh.x, gh.y - 30, COL.ghost);
+    drawGhost(ctx, game);
+    tag(ctx, game.hunt.active ? 'ENTITY · HUNTING' : 'ENTITY', gh.x, gh.y - 36, COL.ghost);
   }
 
   // Fingerprints: visible only under the dust torch, near the light

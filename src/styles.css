@@ -182,6 +182,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .keys div { display: grid; grid-template-columns: 96px 1fr; padding: 6px 0; border-bottom: 1px solid var(--board-2); }
 .keys kbd { color: var(--text); }
 .keys dd { color: var(--muted); }
+.end-head { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 20px; align-items: center; }
+.end-head > div { display: grid; gap: 10px; }
+.portrait { display: block; width: 100%; border: 1px solid var(--violet); border-radius: 4px; animation: reveal 1.4s ease-out; }
 .end-ev { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .end-ev li { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; border: 1px dashed var(--rail); border-radius: 4px; color: var(--muted); text-align: center; }
 .end-ev .is-found { background: var(--mint); border: 1px solid var(--mint); color: var(--ink); }
@@ -303,6 +306,7 @@ canvas { display: block; width: 100%; height: 100%; }
   .acts .plate svg { width: 22px; height: 22px; }
   .card { padding: 18px; }
   .card h2 { font-size: 32px; }
+  .end-head { grid-template-columns: 104px minmax(0, 1fr); gap: 14px; }
   .pause-cols { grid-template-columns: 1fr; gap: 12px; }
   .keys { display: none; }
 
@@ -344,6 +348,7 @@ canvas { display: block; width: 100%; height: 100%; }
 }
 
 @keyframes ring { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
+@keyframes reveal { from { opacity: 0; filter: brightness(0.2); } }
 @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

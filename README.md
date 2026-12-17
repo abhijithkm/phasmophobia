@@ -29,7 +29,7 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | File | Contents |
 |---|---|
 | `src/App.jsx` | React app: top bar, map, guide, pause and result cards, input, game loop |
-| `src/ui/` | Opening screen, bell board (tools), casebook (suspects) and icons |
+| `src/ui/` | Opening screen, bell board (tools), casebook (suspects), icons and the eight entity portraits |
 | `src/game.js` | Game rules, entity behaviour and all balance numbers (`TUNING`) |
 | `src/render.js` | Canvas drawing: floors, walls, light, entity, player |
 | `src/props.js` | Furniture and hiding-place art |
