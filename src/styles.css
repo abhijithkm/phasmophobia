@@ -129,6 +129,7 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
   align-self: start;
   position: sticky;
   top: 12px;
+  z-index: 5; /* tooltips reach over the map (labels are 4, dialogs 10) */
 }
 .ibtn {
   position: relative;
@@ -170,7 +171,7 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 }
 .itip strong { display: block; }
 .itip span { color: var(--muted); }
-.ibtn:hover .itip, .ibtn:focus .itip { display: block; }
+.ibtn:hover .itip, .ibtn:focus-visible .itip { display: block; }
 
 .overlay {
   position: absolute;
@@ -325,7 +326,7 @@ canvas {
 .lg.mint { border-top-color: var(--mint); }
 .lg.apricot { border-top-color: var(--apricot); }
 
-/* ---------- touch controls (phones only) ---------- */
+/* ---------- touch controls (shown by the touch media query below) ---------- */
 .touch-pad { display: none; }
 
 /* ---------- rail panels ---------- */
@@ -456,12 +457,27 @@ canvas {
   .canvas-wrap { aspect-ratio: 30 / 17; }
   .meter-text { min-width: 0; }
   .hint { font-size: 15px; }
+  .guide-actions button, .guide-head .link { min-height: 44px; }
+  .chip, .clock { font-size: 14px; }
+  .panel-head .chev { min-width: 44px; min-height: 44px; }
+  .ph-title { min-height: 44px; display: inline-flex; align-items: center; }
+  .jname { min-height: 40px; }
+  .jrow { grid-template-columns: minmax(0, 1fr) repeat(6, 28px); }
+  .jcell { width: 22px; height: 22px; }
+}
+
+/* ---------- reduced motion: no animation; the states stay visible as static cues ---------- */
+/* Movement and action buttons: small screens, and touch devices of any size (tablets, phones held sideways). */
+@media (max-width: 700px), (pointer: coarse) {
   .touch-pad {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
     padding: 6px 0 2px;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
   }
   .dpad {
     display: grid;
@@ -489,16 +505,8 @@ canvas {
     user-select: none;
     -webkit-user-select: none;
   }
-  .guide-actions button, .guide-head .link { min-height: 44px; }
-  .chip, .clock { font-size: 14px; }
-  .panel-head .chev { min-width: 44px; min-height: 44px; }
-  .ph-title { min-height: 44px; display: inline-flex; align-items: center; }
-  .jname { min-height: 40px; }
-  .jrow { grid-template-columns: minmax(0, 1fr) repeat(6, 28px); }
-  .jcell { width: 22px; height: 22px; }
 }
 
-/* ---------- reduced motion: no animation; the states stay visible as static cues ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   .canvas-wrap.is-chase::before { opacity: 0.7; }

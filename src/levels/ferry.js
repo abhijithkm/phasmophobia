@@ -3,6 +3,12 @@ export const SALTMARSH_FERRY = {
   id: 'saltmarsh-ferry',
   name: 'Saltmarsh Ferry Station',
   blurb: 'A ticket hall, a waiting room and a cafe above a boat shed and covered pier. Fog comes in off the water.',
+  // Overrides for TUNING in game.js. Naming opens later and later hunts search harder than on Hollow House.
+  difficulty: {
+    naming: { minTime: 100 },
+    spots: { startTypes: 1 },
+    entity: { peekRange: 2.8, hideCheckChance: 0.3 },
+  },
   cols: 30,
   rows: 17,
   rooms: [

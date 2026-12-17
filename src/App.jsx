@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createGame, step, guessGhost, TOOLS, GHOSTS, EVIDENCE, TUNING, TILE, COLS, ROWS, LEVELS } from './game.js';
+import { createGame, step, guessGhost, TOOLS, GHOSTS, EVIDENCE, TILE, COLS, ROWS, LEVELS } from './game.js';
 import { draw, promptFor } from './render.js';
 import { sound } from './sound.js';
 
@@ -46,16 +46,16 @@ const KEY_TOOL = {
   f: 'flash', q: 'door', x: 'examine', h: 'hide',
 };
 
-// First-night guide: one step at a time.
-const GUIDE = [
+// First-night guide: one step at a time. Some numbers differ per level.
+const guideFor = ({ naming, night, spots }) => [
   { title: 'Move', text: 'Use W A S D or the arrow keys. On a phone, use the arrows under the map. Walking is quiet.' },
   { title: 'Lamp', text: 'Press F for the lamp beam. It reaches far ahead and makes no noise.' },
   { title: 'A tool', text: 'Press 1 for the thermal reader. Cold air means something cold is close by.' },
   { title: 'Find evidence', text: 'Turn on the tool that matches a spot, then walk close. A dotted mint ring appears only then. Stand still and press X for three seconds to examine it.' },
-  { title: 'Unlocks', text: 'You can record two kinds of evidence from the start. The third unlocks after hunt 1. A faint line in a room means it holds evidence you can record now.' },
+  { title: 'Unlocks', text: `You can record ${spots.startTypes === 1 ? 'one kind' : `${spots.startTypes} kinds`} of evidence from the start. One more unlocks after each hunt. A faint line in a room means it holds evidence you can record now.` },
   { title: 'Shut a door', text: 'Stand next to a door and press Q to shut it. Shut doors block sight. A door never shuts on someone in the doorway.' },
   { title: 'Hide', text: 'Stand on a hiding place (mint outline) and keep still. Press H to walk to the nearest one.' },
-  { title: 'Name it', text: 'You can name the entity in your journal only after two kinds of evidence are recorded and 90 seconds have passed. Names tried before that cost nothing. Your first wrong name starts a hunt. A second wrong name loses the night.' },
+  { title: 'Name it', text: `You can name the entity in your journal once you have ${naming.minTypes} kinds of evidence and the clock shows ${clockText(naming.minTime, night.length)}. Your first wrong name starts a hunt, and you must survive it before you name again. A second wrong name loses the night.` },
 ];
 
 function snapshot(g) {
@@ -63,6 +63,7 @@ function snapshot(g) {
     status: g.status,
     endReason: g.endReason,
     endKind: g.endKind,
+    nameLocked: g.nameLocked,
     paused: g.paused,
     time: g.time,
     state: g.ghost.state,
@@ -90,8 +91,8 @@ function snapshot(g) {
 }
 
 // Night clock: 12:00 AM to 6:00 AM over the night length.
-function clockText(time) {
-  const minutes = Math.min(359, (time / TUNING.night.length) * 360);
+function clockText(time, nightLength) {
+  const minutes = Math.min(359, (time / nightLength) * 360);
   const h = Math.floor(minutes / 60);
   const m = Math.floor(minutes % 60);
   const hour = h === 0 ? 12 : h;
@@ -135,6 +136,8 @@ export default function App() {
   // Level select: the chosen level is saved; the picker opens first and pauses the night.
   const validLevel = (i) => (Number.isInteger(i) && i >= 0 && i < LEVELS.length ? i : 0);
   const [levelIdx, setLevelIdx] = useState(validLevel(PREFS.level));
+  const { tuning } = LEVELS[levelIdx];
+  const guide = guideFor(tuning);
   const levelRef = useRef(levelIdx);
   const [picking, setPicking] = useState(true);
   const pickingRef = useRef(true);
@@ -376,7 +379,7 @@ export default function App() {
           ))}
         </ul>
         <p className="muted">You found {found} of 3. Hunts reached: {h.hunt.number} of {h.hunt.total}.</p>
-        <button className="primary" onClick={restart}>Start a new night</button>
+        <button className="primary" autoFocus onClick={restart}>Start a new night</button>
       </div>
     );
   };
@@ -387,10 +390,14 @@ export default function App() {
     if (naming.step === 0) {
       return (
         <>
-          <button className="primary name-btn" onClick={() => setNaming({ step: 1, pick: pickDefault })} disabled={!h || over}>
+          <button className="primary name-btn" onClick={() => setNaming({ step: 1, pick: pickDefault })} disabled={!h || over || h.nameLocked}>
             Name the entity
           </button>
-          <p className="name-gate">Needs 2 evidence types and 90 seconds. Early names cost nothing. The first wrong name starts a hunt; the second loses the night.</p>
+          <p className="name-gate">
+            {h?.nameLocked
+              ? 'Wrong name. Survive this hunt before you name it again. A second wrong name loses the night.'
+              : `Needs ${tuning.naming.minTypes} evidence types, and the clock at ${clockText(tuning.naming.minTime, tuning.night.length)} or later. The first wrong name starts a hunt; the second loses the night.`}
+          </p>
         </>
       );
     }
@@ -478,7 +485,7 @@ export default function App() {
       <header className="topbar">
         <h1 className="brand">{LEVELS[levelIdx].name}</h1>
         <span className="clock" key={`clock-${flash.clock}`} aria-label="Night clock">
-          {h ? clockText(h.time) : '12:00 AM'}
+          {h ? clockText(h.time, tuning.night.length) : '12:00 AM'}
         </span>
         <span className={`chip chip-${h?.state || 'dormant'}`} aria-label="Entity state">
           {h ? STATE_LABEL[h.state] : 'Quiet'}
@@ -521,7 +528,8 @@ export default function App() {
       </header>
 
       <div className="layout">
-        <nav className="icon-bar" aria-label="Tools">
+        {/* A mouse click drops focus, so the tooltip closes and Space or WASD does not act on the button. */}
+        <nav className="icon-bar" aria-label="Tools" onClick={(e) => { if (e.detail) e.target.closest('button')?.blur(); }}>
           {TOOLS.map((t) => {
             const on = h && t.kind === 'toggle' && h.tools[t.key];
             return (
@@ -626,14 +634,14 @@ export default function App() {
             {guideActive ? (
               <div className="guide" role="dialog" aria-label="First-night guide">
                 <div className="guide-head">
-                  <span className="guide-count">Guide {guideStep + 1} of {GUIDE.length}</span>
+                  <span className="guide-count">Guide {guideStep + 1} of {guide.length}</span>
                   <button className="link" onClick={() => setGuide(false)}>Skip guide</button>
                 </div>
-                <h3>{GUIDE[guideStep].title}</h3>
-                <p>{GUIDE[guideStep].text}</p>
+                <h3>{guide[guideStep].title}</h3>
+                <p>{guide[guideStep].text}</p>
                 <div className="guide-actions">
                   <button onClick={() => setGuideStep((s) => Math.max(0, s - 1))} disabled={guideStep === 0}>Back</button>
-                  {guideStep < GUIDE.length - 1 ? (
+                  {guideStep < guide.length - 1 ? (
                     <button className="primary" onClick={() => setGuideStep((s) => s + 1)}>Next</button>
                   ) : (
                     <button className="primary" onClick={() => setGuide(false)}>Start the night</button>

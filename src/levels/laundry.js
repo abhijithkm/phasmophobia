@@ -3,6 +3,12 @@ export const COPPERLINE_LAUNDRY = {
   id: 'copperline-laundry',
   name: 'Copperline Laundry',
   blurb: 'A wash hall, drying racks, a boiler room, a folding room, an office and a loading bay. The machines are loud.',
+  // Overrides for TUNING in game.js. Naming opens later and later hunts search harder than on Hollow House.
+  difficulty: {
+    naming: { minTime: 140 },
+    spots: { startTypes: 1 },
+    entity: { peekRange: 3.4, hideCheckChance: 0.42 },
+  },
   cols: 30,
   rows: 17,
   rooms: [

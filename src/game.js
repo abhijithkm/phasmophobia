@@ -4,7 +4,7 @@ import { SALTMARSH_FERRY } from './levels/ferry.js';
 import { VERITY_THEATRE } from './levels/theatre.js';
 import { COPPERLINE_LAUNDRY } from './levels/laundry.js';
 import { BLACKTHORN_OBSERVATORY } from './levels/observatory.js';
-import { floorNoise, machineOn, shutterWantsOpen, lockCandidates } from './levels/rules.js';
+import { floorNoise, machineOn, shutterWantsOpen, lockCandidates, reachableCells } from './levels/rules.js';
 import { GHOSTS, EVIDENCE, TOOLS, evidenceOf } from './ghosts.js';
 
 export { EVIDENCE, GHOSTS, TOOLS };
@@ -14,12 +14,14 @@ export const COLS = HOLLOW_HOUSE.cols;
 export const ROWS = HOLLOW_HOUSE.rows;
 
 // Every number the game uses lives here. Distances are in tiles unless the name says px.
+// A level's `difficulty` may override numbers in the night, naming, entity and spots groups (see tuningFor).
 export const TUNING = {
   night: { length: 240, hunts: [45, 90, 140, 190, 225], huntLength: 25 },
-  // Naming gate. Before: 0 types, 0 s (any time). After: 2 types, 90 s.
-  // Wrong names. Before: free. After: first wrong name starts a hunt, second loses (wrongLimit 2).
+  // Naming needs this many evidence types and this many seconds. The first wrong name starts a hunt
+  // and locks naming until that hunt ends; reaching wrongLimit loses the night.
   naming: { minTypes: 2, minTime: 90, wrongLimit: 2 },
   entity: {
+    minStartDistance: 12,  // walking tiles between the entity and the player at the start of a night or hunt
     warning: 4,            // seconds it cannot detect anything after a hunt starts
     roamSpeed: 2.0,        // tiles per second
     investigateSpeed: 2.4,
@@ -38,7 +40,7 @@ export const TUNING = {
     hideCheckChance: 0.25, // chance a roam target is a hiding place, so hiding is not automatically safe
     peekRangeHunt1: 1.5,  // tiles: peek range during hunt 1 only (safer hiding in the first hunt)
     peekRange: 2.3,       // tiles: how close it must stand to a hiding player to look inside (was 1.5)
-    peekTime: 1.0,        // seconds of looking before it finds the hidden player
+    peekTime: 1.6,        // seconds of looking before it finds the hidden player (walking past in hunt 1 takes 1.5)
     spotsPerNight: 3,
   },
   player: {
@@ -91,11 +93,16 @@ export const TUNING = {
 export const ELECTRONICS_RANGE = TUNING.lamp.beamRange * TILE;
 export const FLASH_CONE = TUNING.lamp.beamCone;
 
+// The level's own numbers on top of the shared ones. Read these through level.tuning, not TUNING.
+const LEVEL_GROUPS = ['night', 'naming', 'entity', 'spots'];
+const tuningFor = (d) => Object.fromEntries(LEVEL_GROUPS.map((k) => [k, { ...TUNING[k], ...d.difficulty?.[k] }]));
+
 // Levels are data files in src/levels/. Each one is converted to the shape the logic reads.
 const toLevel = (d) => ({
   id: d.id,
   name: d.name,
   blurb: d.blurb || '',
+  tuning: tuningFor(d),
   windows: d.windows || [],
   machines: d.machines || [],
   shutters: d.shutters || [],
@@ -156,10 +163,35 @@ const isShut = (game, c, r) => !!game.shut[doorKey(c, r)];
 // Each night: pick random evidence spots and put the entity's 3 evidence types on them.
 function placeEvidence(level, evList) {
   const all = level.evidenceSpots.map(([c, r]) => ({ c, r, ev: null, examined: false }));
-  const picked = pickN(all, TUNING.spots.count);
+  const picked = pickN(all, level.tuning.spots.count);
   const types = pickN(evList, evList.length);
   picked.forEach((s, i) => (s.ev = types[i]));
   return all;
+}
+
+// Open floor the player can reach tonight: no doorways, hiding places or evidence spots.
+function openCells(game) {
+  const spots = new Set(game.level.evidenceSpots.map(([c, r]) => doorKey(c, r)));
+  return [...reachableCells(game.level, { blockedDoor: game.locked })]
+    .filter((k) => !spots.has(k) && !game.doorSet.has(k))
+    .map((k) => k.split(',').map(Number))
+    .filter(([c, r]) => game.grid[r][c] === '.');
+}
+
+// Puts the entity on a random cell in another room, at least minStartDistance walking tiles from the player.
+function placeEntity(game) {
+  const g = game.ghost;
+  const from = { c: tileOf(game.player.x), r: tileOf(game.player.y) };
+  const room = roomIndexAt(game, from.c, from.r);
+  const cells = openCells(game);
+  const spot = pickN(cells, cells.length).find(([c, r]) => {
+    if (roomIndexAt(game, c, r) === room) return false;
+    const path = bfs(game, {}, from, { c, r });
+    return !path || path.length > game.level.tuning.entity.minStartDistance; // no path: a shutter is closed between them
+  }) || [game.level.entity.x, game.level.entity.y];
+  const at = centerOf(...spot);
+  g.x = g.spawnX = at.x;
+  g.y = g.spawnY = at.y;
 }
 
 export function createGame(levelIndex = 0, entityName = null) {
@@ -218,7 +250,8 @@ export function createGame(levelIndex = 0, entityName = null) {
     tickMark: 0,
     endKind: '',           // 'won' | 'caught' | 'dawn' | 'wrong'
     wrongNames: 0,         // wrong names after the naming gate
-    hunt: { active: false, number: 0, total: TUNING.night.hunts.length, timeLeft: 0 },
+    nameLocked: false,     // true from the first wrong name until that hunt ends
+    hunt: { active: false, number: 0, total: level.tuning.night.hunts.length, timeLeft: 0 },
     nextHunt: 0,
     ghost: {
       type: ghostType.name,
@@ -226,7 +259,7 @@ export function createGame(levelIndex = 0, entityName = null) {
       special: ghostType.special,
       passLow: ghostType.name === 'Ropewalker',
       onlyDoors: ghostType.name === 'Stairling',
-      sightRange: ghostType.name === 'Glasswife' ? TUNING.entity.glasswifeSightRange : TUNING.entity.sightRange,
+      sightRange: ghostType.name === 'Glasswife' ? level.tuning.entity.glasswifeSightRange : level.tuning.entity.sightRange,
       coldRange: ghostType.name === 'Cinder Child' ? TUNING.evidence.coldRangeCinder : TUNING.evidence.coldRange,
       hearsTalk: ghostType.name === 'Murmur' ? 2 : 1,
       takesHide: ghostType.name === 'The Lodger',
@@ -249,6 +282,11 @@ export function createGame(levelIndex = 0, entityName = null) {
       frozen: false,
     },
   };
+  // Both start somewhere new each night: a random room first, so big rooms are not favoured.
+  const cells = openCells(game);
+  const room = pickOne([...new Set(cells.map(([c, r]) => roomIndexAt(game, c, r)))]);
+  Object.assign(game.player, centerOf(...pickOne(cells.filter(([c, r]) => roomIndexAt(game, c, r) === room))));
+  placeEntity(game);
   game.evSpots = placeEvidence(level, ghostType.ev);
   game.nextHunt = 0;
   game.hunt.timeLeft = 0;
@@ -265,8 +303,13 @@ export function toggleFlash(game) {
 export function guessGhost(game, name) {
   if (game.status !== 'playing') return;
   const types = Object.values(game.found).filter(Boolean).length;
-  if (types < TUNING.naming.minTypes || game.time < TUNING.naming.minTime) {
-    log(game, `Not yet. Naming needs ${TUNING.naming.minTypes} evidence types and ${TUNING.naming.minTime} seconds in.`);
+  const { minTypes, minTime, wrongLimit } = game.level.tuning.naming;
+  if (types < minTypes || game.time < minTime) {
+    log(game, `Not yet. Naming needs ${minTypes} evidence types and ${minTime} seconds in.`);
+    return;
+  }
+  if (game.nameLocked) {
+    log(game, 'Not now. Survive this hunt before you name it again.');
     return;
   }
   if (game.ghost.type === name) {
@@ -277,7 +320,7 @@ export function guessGhost(game, name) {
     log(game, `Correct! It is ${name}.`);
   } else {
     game.wrongNames += 1;
-    if (game.wrongNames >= TUNING.naming.wrongLimit) {
+    if (game.wrongNames >= wrongLimit) {
       game.status = 'lost';
       game.endKind = 'wrong';
       game.endReason = 'You named the wrong entity twice. It came for you.';
@@ -285,6 +328,7 @@ export function guessGhost(game, name) {
     } else {
       log(game, `${name} is not it. It has heard you.${game.hunt.active ? '' : ' A hunt begins.'}`);
       startHunt(game, false);
+      game.nameLocked = true;
     }
   }
 }
@@ -295,11 +339,14 @@ function startHunt(game, scheduled) {
   if (game.hunt.active) return;
   if (scheduled) game.hunt.number += 1;
   game.hunt.active = true;
-  game.hunt.timeLeft = TUNING.night.huntLength;
+  game.hunt.timeLeft = game.level.tuning.night.huntLength;
   setState(game, 'warning');
-  g.timer = TUNING.entity.warning;
+  g.timer = game.level.tuning.entity.warning;
   g.x = g.spawnX;
   g.y = g.spawnY;
+  // The player cannot know where it rests, so it never wakes right beside them.
+  const path = bfs(game, {}, { c: tileOf(g.x), r: tileOf(g.y) }, { c: tileOf(game.player.x), r: tileOf(game.player.y) });
+  if (path && path.length <= game.level.tuning.entity.minStartDistance) placeEntity(game);
   if (g.takesHide) {
     const [c, r] = pickOne(game.level.hiding);
     g.lodgerHide = [c, r];
@@ -447,7 +494,8 @@ const dTiles = (game) => dist(game.ghost.x, game.ghost.y, game.player.x, game.pl
 // How many evidence types may be recorded now: startTypes before the first hunt, one more after each hunt.
 export function typesAllowed(game) {
   const completed = game.hunt.number - (game.hunt.active ? 1 : 0);
-  return Math.min(TUNING.spots.maxTypes, TUNING.spots.startTypes + completed);
+  const { maxTypes, startTypes } = game.level.tuning.spots;
+  return Math.min(maxTypes, startTypes + completed);
 }
 
 // True if this type is already recorded, or there is room to record it now.
@@ -566,7 +614,7 @@ function setState(game, s) {
 function pickRoamTarget(game) {
   const g = game.ghost;
   const doorTiles = [...game.doorSet].map((k) => k.split(',').map(Number));
-  if (Math.random() < TUNING.entity.hideCheckChance) {
+  if (Math.random() < game.level.tuning.entity.hideCheckChance) {
     const [c, r] = pickOne(game.level.hiding);
     return { c, r };
   }
@@ -574,7 +622,7 @@ function pickRoamTarget(game) {
     const [c, r] = pickOne(doorTiles);
     return { c, r };
   }
-  if (game.evSpots.length && Math.random() < TUNING.entity.evidenceSpotChance) {
+  if (game.evSpots.length && Math.random() < game.level.tuning.entity.evidenceSpotChance) {
     const s = pickOne(game.evSpots);
     return { c: s.c, r: s.r };
   }
@@ -630,7 +678,7 @@ function onEntityStep(game, tile) {
 
 function updateEntity(game, dt) {
   const g = game.ghost;
-  const E = TUNING.entity;
+  const E = game.level.tuning.entity;
   g.frozen = g.freezesInBeam && inBeam(game);
   if (g.frozen) return;
 
@@ -640,9 +688,10 @@ function updateEntity(game, dt) {
     return;
   }
 
-  // Looking inside a hiding place: standing next to a hidden player for long enough finds them.
+  // Looking inside a hiding place: standing near a hidden player, with no wall between, for long enough finds them.
   const peekR = game.hunt.active && game.hunt.number === 1 ? E.peekRangeHunt1 : E.peekRange;
-  if (p_hidden(game) && dist(g.x, g.y, game.player.x, game.player.y) / TILE <= peekR) {
+  if (p_hidden(game) && dist(g.x, g.y, game.player.x, game.player.y) / TILE <= peekR &&
+      hasLOS(game, g.x, g.y, game.player.x, game.player.y)) {
     g.peekT = (g.peekT || 0) + dt;
     if (g.peekT >= E.peekTime) g.found_hidden = true;
   } else {
@@ -740,11 +789,12 @@ function updateEntity(game, dt) {
 // Hunt schedule and the night clock.
 function updateHunts(game, dt) {
   const g = game.ghost;
-  const hunts = TUNING.night.hunts;
+  const { hunts } = game.level.tuning.night;
   if (game.hunt.active) {
     game.hunt.timeLeft -= dt;
     if (game.hunt.timeLeft <= 0) {
       game.hunt.active = false;
+      game.nameLocked = false;
       setState(game, 'dormant');
       g.x = g.spawnX;
       g.y = g.spawnY;
@@ -834,8 +884,12 @@ function updateHint(game) {
   const g = game.ghost;
   const p = game.player;
   if (game.paused) return 'Paused. Press P to continue.';
-  const near = game.evSpots.some((s) => spotRevealed(game, s) && dist(p.x / TILE, p.y / TILE, s.c + 0.5, s.r + 0.5) <= TUNING.spots.examineRange);
-  if (near && game.status === 'playing') return 'Something is here. Stand still and press X for three seconds.';
+  const near = game.evSpots.filter((s) => spotRevealed(game, s) && dist(p.x / TILE, p.y / TILE, s.c + 0.5, s.r + 0.5) <= TUNING.spots.examineRange);
+  if (near.length && game.status === 'playing') {
+    return near.some((s) => canRecord(game, s.ev))
+      ? 'Something is here. Stand still and press X for three seconds.'
+      : 'Something is here, but you can record it only after the next hunt. Remember this spot.';
+  }
   if (game.status !== 'playing') return 'The night is over. Start a new night to play again.';
   if (g.state === 'warning') return 'Something has woken. It cannot hear or see you for a few seconds.';
   if (g.state === 'chase') return p.hidden ? 'It is searching for you.' : 'It sees you. Break line of sight or find a hiding place.';
@@ -917,7 +971,7 @@ export function step(game, input, dt) {
   applyTools(game);
 
   // Dawn: if the entity was not named, the night is lost.
-  if (game.status === 'playing' && game.time >= TUNING.night.length) {
+  if (game.status === 'playing' && game.time >= game.level.tuning.night.length) {
     if (!game.identified) {
       game.status = 'lost';
       game.endKind = 'dawn';
@@ -1025,6 +1079,10 @@ function startExamine(game) {
     log(game, 'Nothing to examine here.');
     return;
   }
+  if (!canRecord(game, best.ev)) {
+    log(game, 'You can record this only after the next hunt. Remember where it is.');
+    return;
+  }
   game.examining = { spot: best, t: 0, noiseT: 0 };
   log(game, 'Examining. Stand still.');
 }
@@ -1057,15 +1115,6 @@ function updateExamine(game, dt) {
 }
 
 function finishExamine(game, s) {
-  if (!s.ev) {
-    s.examined = true;
-    log(game, 'Nothing here but dust.');
-    return;
-  }
-  if (!canRecord(game, s.ev)) {
-    log(game, 'This evidence means nothing yet. Come back after the next hunt.');
-    return;
-  }
   s.examined = true;
   found(game, s.ev, s.c, s.r);
 }

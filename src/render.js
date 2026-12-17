@@ -1,5 +1,6 @@
-import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, spotRevealed } from './game.js';
+import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, canRecord, spotRevealed } from './game.js';
 import { machineOn } from './levels/rules.js';
+import { FURNITURE_ART, HIDE_ART, drawProp } from './props.js';
 
 // Hollow House palette. One meaning per colour:
 // plum = background, violet = entity, lime = player, mint = evidence, apricot = warnings.
@@ -133,96 +134,33 @@ function drawGhost(ctx, x, y, t) {
 }
 
 
-// Each furniture type has its own simple shape. Coordinates are in tiles, converted to pixels here.
-function roundRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
-  else ctx.rect(x, y, w, h);
-}
-
+// Tall pieces block sight, so they cast a shadow and stand out from low ones.
 function drawFurniture(ctx, f) {
   const x = f.x * TILE + 3;
   const y = f.y * TILE + 3;
   const w = f.w * TILE - 6;
   const h = f.h * TILE - 6;
-  const body = f.tall ? COL.furniture : '#523a71';
-  const edge = COL.furnitureEdge;
-  ctx.save();
-  ctx.fillStyle = body;
-  ctx.strokeStyle = edge;
-  ctx.lineWidth = 1.5;
-  const box = (r = 6) => { roundRectPath(ctx, x, y, w, h, r); ctx.fill(); ctx.stroke(); };
-  switch (f.type) {
-    case 'longClock': {
-      box(8);
-      ctx.fillStyle = '#1e1430';
-      roundRectPath(ctx, x + 5, y + 5, w - 10, h - 10, 6); ctx.fill();
-      ctx.strokeStyle = COL.mint;
-      ctx.beginPath(); ctx.arc(x + w / 2, y + h * 0.35, Math.min(w, h) * 0.2, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x + w / 2, y + h * 0.35); ctx.lineTo(x + w / 2, y + h * 0.22); ctx.moveTo(x + w / 2, y + h * 0.35); ctx.lineTo(x + w * 0.68, y + h * 0.38); ctx.stroke();
-      break;
+  // Drawn on its own canvas first, so the shadow follows the object's outline.
+  const art = document.createElement('canvas');
+  art.width = w + 4;
+  art.height = h + 4;
+  if (drawProp(art.getContext('2d'), FURNITURE_ART, f.type, 2, 2, w, h)) {
+    ctx.save();
+    if (f.tall) {
+      ctx.shadowColor = 'rgba(10,5,18,0.8)';
+      ctx.shadowOffsetX = ctx.shadowOffsetY = 4;
+      ctx.shadowBlur = 3;
     }
-    case 'bench':
-    case 'pew': {
-      box(5);
-      ctx.beginPath(); ctx.moveTo(x + 6, y + h * 0.35); ctx.lineTo(x + w - 6, y + h * 0.35); ctx.stroke();
-      if (f.type === 'pew') { ctx.fillStyle = edge; ctx.fillRect(x + 4, y + h - 4, 3, 4); ctx.fillRect(x + w - 7, y + h - 4, 3, 4); }
-      break;
-    }
-    case 'sofa': {
-      box(10);
-      ctx.beginPath(); ctx.moveTo(x + 6, y + h * 0.45); ctx.lineTo(x + w - 6, y + h * 0.45); ctx.stroke();
-      ctx.fillStyle = edge; ctx.fillRect(x + 2, y + 4, 4, h - 8); ctx.fillRect(x + w - 6, y + 4, 4, h - 8);
-      break;
-    }
-    case 'stove': {
-      box(4);
-      ctx.fillStyle = '#1e1430';
-      ctx.beginPath(); ctx.arc(x + w * 0.3, y + h / 2, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + w * 0.7, y + h / 2, 5, 0, Math.PI * 2); ctx.fill();
-      break;
-    }
-    case 'piano': {
-      box(6);
-      ctx.strokeStyle = 'rgba(239,233,247,0.35)';
-      for (let i = 1; i < 10; i++) { const kx = x + (w * i) / 10; ctx.beginPath(); ctx.moveTo(kx, y + h * 0.45); ctx.lineTo(kx, y + h - 3); ctx.stroke(); }
-      ctx.fillStyle = COL.mint; ctx.fillRect(x + w * 0.3, y + 3, w * 0.4, 4);
-      break;
-    }
-    case 'harp': {
-      ctx.beginPath(); ctx.moveTo(x + 4, y + h - 4); ctx.quadraticCurveTo(x + w + 4, y + h / 2, x + w * 0.5, y + 4); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x + 4, y + h - 4); ctx.lineTo(x + w * 0.5, y + 4); ctx.stroke();
-      break;
-    }
-    case 'stairBlock': {
-      box(3);
-      ctx.beginPath();
-      for (let i = 1; i < 3; i++) { const sx = x + (w * i) / 3; ctx.moveTo(sx, y + 2); ctx.lineTo(sx, y + h - 2); }
-      ctx.stroke();
-      break;
-    }
-    case 'linenRack': {
-      box(3);
-      ctx.strokeStyle = 'rgba(239,233,247,0.5)';
-      for (let i = 0; i < 3; i++) { const cx = x + w * (0.2 + i * 0.3); ctx.beginPath(); ctx.moveTo(cx, y + 3); ctx.lineTo(cx, y + h * 0.6); ctx.stroke(); }
-      break;
-    }
-    case 'altar': {
-      box(4);
-      ctx.strokeStyle = COL.mint;
-      ctx.beginPath(); ctx.moveTo(x + w / 2, y + 8); ctx.lineTo(x + w / 2, y + h * 0.3); ctx.moveTo(x + w * 0.3, y + h * 0.15); ctx.lineTo(x + w * 0.7, y + h * 0.15); ctx.stroke();
-      break;
-    }
-    case 'cellarHatch': {
-      box(4);
-      ctx.strokeStyle = 'rgba(239,233,247,0.4)';
-      ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + w - 6, y + h - 6); ctx.moveTo(x + w - 6, y + 6); ctx.lineTo(x + 6, y + h - 6); ctx.stroke();
-      break;
-    }
-    default:
-      box(4);
+    ctx.drawImage(art, x - 2, y - 2);
+    ctx.restore();
+    return;
   }
-  ctx.restore();
+  // A type without art still shows as a plain block.
+  ctx.fillStyle = f.tall ? COL.furniture : '#523a71';
+  ctx.strokeStyle = COL.furnitureEdge;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
 }
 
 // Static map layers (floors, rugs, walls, furniture, hiding places) never change during a game.
@@ -280,7 +218,7 @@ function drawFloorPattern(ctx, style, x, y) {
 // Hiding place objects. Each fits one 32 px tile. Mint trim marks a safe spot.
 function drawHideObject(ctx, type, x, y) {
   ctx.save();
-  if (type === 'coatAlcove') {
+  if (type === 'coatAlcove' || type === 'coatCloak') {
     ctx.fillStyle = '#1e1430';
     ctx.fillRect(x + 4, y + 3, 24, 27);
     ctx.strokeStyle = '#c9b8e8'; ctx.lineWidth = 1.5;
@@ -289,7 +227,7 @@ function drawHideObject(ctx, type, x, y) {
     ctx.beginPath();
     ctx.moveTo(x + 10, y + 9); ctx.lineTo(x + 22, y + 9); ctx.lineTo(x + 25, y + 28); ctx.lineTo(x + 7, y + 28);
     ctx.closePath(); ctx.fill();
-  } else if (type === 'curtain') {
+  } else if (type === 'curtain' || type === 'wingCurtain' || type === 'curtainAlcove') {
     ctx.strokeStyle = '#c9b8e8'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x + 2, y + 5); ctx.lineTo(x + 30, y + 5); ctx.stroke();
     ctx.fillStyle = '#5b2f6e';
@@ -339,7 +277,7 @@ function drawHideObject(ctx, type, x, y) {
     }
     ctx.fillStyle = '#8a789e';
     ctx.fillRect(x + 3, y + 12, 26, 3);
-  } else {
+  } else if (!drawProp(ctx, HIDE_ART, type, x, y, TILE, TILE)) {
     ctx.fillStyle = COL.hide;
     ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
   }
@@ -357,9 +295,8 @@ export function promptFor(game) {
   const tx = p.x / TILE;
   const ty = p.y / TILE;
   const dd = (c, r) => Math.hypot(tx - (c + 0.5), ty - (r + 0.5));
-  let spotD = Infinity;
-  for (const s of game.evSpots || []) if (spotRevealed(game, s)) spotD = Math.min(spotD, dd(s.c, s.r));
-  if (spotD <= TUNING.spots.examineRange) return 'X · Examine';
+  const near = (game.evSpots || []).filter((s) => spotRevealed(game, s) && dd(s.c, s.r) <= TUNING.spots.examineRange);
+  if (near.length) return near.some((s) => canRecord(game, s.ev)) ? 'X · Examine' : 'After next hunt';
   let door = null;
   let doorD = Infinity;
   for (const [c, r] of game.level.doors) {
@@ -367,6 +304,7 @@ export function promptFor(game) {
     if (v < doorD) { doorD = v; door = [c, r]; }
   }
   if (door && doorD <= TUNING.door.interactRange) {
+    if (game.locked === `${door[0]},${door[1]}`) return 'Locked tonight';
     const shut = !!(game.shut && game.shut[`${door[0]},${door[1]}`]);
     return shut ? 'Q · Open door' : 'Q · Shut door';
   }
@@ -386,7 +324,7 @@ function drawStatic(ctx, game) {
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const cell = grid[r][c];
-      if (cell === '#' || cell === 'F' || cell === 'T') continue;
+      if (cell === '#') continue;
       const x = c * TILE;
       const y = r * TILE;
       const alt = (r + c) % 2 === 0;

@@ -3,6 +3,12 @@ export const VERITY_THEATRE = {
   id: 'verity-theatre',
   name: 'Verity Theatre',
   blurb: 'A foyer, an auditorium, a stage, dressing rooms, a prop store and a projection room. Loud boards, quiet carpets.',
+  // Overrides for TUNING in game.js. Naming opens later and later hunts search harder than on Hollow House.
+  difficulty: {
+    naming: { minTime: 120 },
+    spots: { startTypes: 1 },
+    entity: { peekRange: 3, hideCheckChance: 0.3 },
+  },
   cols: 30,
   rows: 17,
   rooms: [

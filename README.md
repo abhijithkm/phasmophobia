@@ -13,7 +13,7 @@ npm run dev
 
 ## How to play
 
-Find evidence with the right tool, hide during hunts, then name the entity in your journal before 6:00 AM. Naming needs two evidence types and 90 seconds. The first wrong name starts a hunt; the second loses the night.
+Find evidence with the right tool, hide during hunts, then name the entity in your journal before 6:00 AM. Naming needs two evidence types and a minimum time, shown in the journal. The first wrong name starts a hunt you must survive before naming again; the second loses the night.
 
 | Action | Key |
 |---|---|
@@ -28,7 +28,8 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 |---|---|
 | `src/App.jsx` | React UI: level select, HUD, guide, journal, input, game loop |
 | `src/game.js` | Game rules, entity behaviour and all balance numbers (`TUNING`) |
-| `src/render.js` | Canvas drawing |
+| `src/render.js` | Canvas drawing: floors, walls, light, entity, player |
+| `src/props.js` | Furniture and hiding-place art |
 | `src/ghosts.js` | Entities, evidence and tools |
 | `src/sound.js` | Synthesised sound effects |
 | `src/levels/` | One data file per level, plus shared level rules |

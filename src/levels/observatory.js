@@ -3,6 +3,12 @@ export const BLACKTHORN_OBSERVATORY = {
   id: 'blackthorn-observatory',
   name: 'Blackthorn Observatory',
   blurb: 'A dome, a library, an instrument room, a map room, a kitchen and a cellar. The dome shutter turns.',
+  // Overrides for TUNING in game.js. Naming opens later and later hunts search harder than on Hollow House.
+  difficulty: {
+    naming: { minTime: 160 },
+    spots: { startTypes: 1 },
+    entity: { peekRange: 3.4, hideCheckChance: 0.45 },
+  },
   cols: 30,
   rows: 17,
   rooms: [
@@ -37,8 +43,8 @@ export const BLACKTHORN_OBSERVATORY = {
     { room: 'library', type: 'bookNook', c: 8, r: 1 },
     { room: 'dome', type: 'curtainAlcove', c: 10, r: 7 },
     { room: 'instrument', type: 'brassCase', c: 27, r: 7 },
-    { room: 'map', type: 'mapCase', c: 6, r: 14 },
-    { room: 'kitchen', type: 'pantry', c: 17, r: 14 },
+    { room: 'map', type: 'mapCase', c: 7, r: 15 },
+    { room: 'kitchen', type: 'pantry', c: 18, r: 15 },
     { room: 'cellar', type: 'vault', c: 28, r: 15 },
   ],
   evidenceSpots: [
