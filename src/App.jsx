@@ -612,7 +612,31 @@ export default function App() {
             {over && (
               <div className="overlay">{endCard()}</div>
             )}
-            {h && paused && !over && (
+            {/* Over the map, so it is clear why nothing moves. Waits for a level, so the first button gets focus. */}
+            {guideActive && !picking && (
+              <div className="overlay guide-overlay" role="dialog" aria-label="First-night guide">
+                <div className="guide">
+                  <div className="guide-head">
+                    <span className="guide-count">Guide {guideStep + 1} of {guide.length}</span>
+                    <button className="link" onClick={() => setGuide(false)}>Skip guide</button>
+                  </div>
+                  <div className="guide-body" aria-live="polite">
+                    <h3>{guide[guideStep].title}</h3>
+                    <p>{guide[guideStep].text}</p>
+                  </div>
+                  <p className="guide-note">The night is paused until you finish or skip this guide.</p>
+                  <div className="guide-actions">
+                    <button onClick={() => setGuideStep((s) => Math.max(0, s - 1))} disabled={guideStep === 0}>Back</button>
+                    {guideStep < guide.length - 1 ? (
+                      <button className="primary" autoFocus onClick={() => setGuideStep((s) => s + 1)}>Next</button>
+                    ) : (
+                      <button className="primary" onClick={() => setGuide(false)}>Start the night</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {h && paused && !over && !guideActive && (
               <div className="overlay" role="dialog" aria-label="Paused">
                 <div className="overlay-card">
                   <h2>Paused</h2>
@@ -631,29 +655,8 @@ export default function App() {
               </div>
             )}
 
-            {guideActive ? (
-              <div className="guide" role="dialog" aria-label="First-night guide">
-                <div className="guide-head">
-                  <span className="guide-count">Guide {guideStep + 1} of {guide.length}</span>
-                  <button className="link" onClick={() => setGuide(false)}>Skip guide</button>
-                </div>
-                <h3>{guide[guideStep].title}</h3>
-                <p>{guide[guideStep].text}</p>
-                <div className="guide-actions">
-                  <button onClick={() => setGuideStep((s) => Math.max(0, s - 1))} disabled={guideStep === 0}>Back</button>
-                  {guideStep < guide.length - 1 ? (
-                    <button className="primary" onClick={() => setGuideStep((s) => s + 1)}>Next</button>
-                  ) : (
-                    <button className="primary" onClick={() => setGuide(false)}>Start the night</button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="hint" aria-live="polite">{h ? h.hint : ''}</div>
-                {h && h.roomHint && <div className="room-hint" aria-live="polite">{h.roomHint}</div>}
-              </>
-            )}
+            <div className="hint" aria-live="polite">{h ? h.hint : ''}</div>
+            {h && h.roomHint && <div className="room-hint" aria-live="polite">{h.roomHint}</div>}
 
             <div className="meter-row">
               <span className="meter-label">Noise</span>

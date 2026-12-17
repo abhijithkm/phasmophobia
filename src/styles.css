@@ -294,15 +294,22 @@ canvas {
   min-height: 46px;
 }
 .guide {
-  padding: 12px 14px;
-  border-radius: 12px;
+  width: min(100%, 480px);
+  padding: 16px 18px;
+  border-radius: 16px;
   background: var(--plum-2);
   border: 1px solid var(--violet);
 }
 .guide-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
 .guide h3 { margin: 4px 0 2px; font-size: 18px; }
 .guide p { margin: 0 0 8px; font-size: 16px; }
+.guide-body { min-height: 124px; } /* room for the longest step, so the buttons stay put */
+.guide .guide-note { margin-bottom: 12px; font-size: 14px; color: var(--apricot); }
 .guide-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* The map can be too short for the guide on these screens, so it covers the whole screen instead. */
+@media (max-width: 1000px), (max-height: 560px) {
+  .guide-overlay { position: fixed; }
+}
 
 .meter-row { display: flex; align-items: center; gap: 10px; }
 .meter-label { font-size: 14px; color: var(--muted); width: 56px; }
