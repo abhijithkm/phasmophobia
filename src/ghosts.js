@@ -1,0 +1,39 @@
+// Original entities for Hollow House. Each has a unique set of 3 evidence types and one special behaviour.
+// Nothing here is taken from Phasmophobia or any other game.
+
+export const EVIDENCE = {
+  COLD: 'Cold Ash',
+  BENT: 'Bent Light',
+  KNOCK: 'Wall Knocks',
+  WET: 'Wet Footprints',
+  STOP: 'Stopped Clocks',
+  SALT: 'Salt Bloom',
+};
+
+// Equipment. "toggle" tools switch on and off; "action" tools do something once when used.
+export const TOOLS = [
+  { key: 'thermal', label: 'Thermal reader', ev: 'COLD', num: '1', kind: 'toggle', note: 'Reads cold air' },
+  { key: 'lantern', label: 'Lantern gauge', ev: 'BENT', num: '2', kind: 'toggle', note: 'Watches the flame' },
+  { key: 'knock', label: 'Knock logger', ev: 'KNOCK', num: '3', kind: 'action', note: 'Knock on the wall' },
+  { key: 'dust', label: 'Dust torch', ev: 'WET', num: '4', kind: 'toggle', note: 'Shows wet prints' },
+  { key: 'watch', label: 'Pocket watch', ev: 'STOP', num: '5', kind: 'toggle', note: 'Checks the time' },
+  { key: 'tray', label: 'Salt tray', ev: 'SALT', num: '6', kind: 'action', note: 'Lay it on the floor' },
+];
+
+export const ENTITIES = [
+  { name: 'Hollow Bride', ev: ['COLD', 'WET', 'STOP'], special: 'Freezes while your lamp beam is on her.' },
+  { name: 'Tallowman', ev: ['BENT', 'KNOCK', 'SALT'], special: 'Drains your lamp battery while within 5 tiles.' },
+  { name: 'Murmur', ev: ['KNOCK', 'STOP', 'BENT'], special: 'Hears your talking from twice the distance.' },
+  { name: 'Stairling', ev: ['WET', 'SALT', 'KNOCK'], special: 'Roams between rooms through doorways, and checks hiding places.' },
+  { name: 'Glasswife', ev: ['BENT', 'COLD', 'SALT'], special: 'Sees from 10 tiles instead of 7.' },
+  { name: 'Cinder Child', ev: ['COLD', 'SALT', 'STOP'], special: 'Cold reading reaches 6 tiles instead of 4.' },
+  { name: 'The Lodger', ev: ['WET', 'STOP', 'BENT'], special: 'Takes one hiding place each hunt. Hiding there does not protect you.' },
+  { name: 'Ropewalker', ev: ['COLD', 'KNOCK', 'WET'], special: 'Passes over low furniture, but not tall furniture.' },
+];
+
+// Kept for compatibility with game.js and App.jsx.
+export const GHOSTS = ENTITIES;
+
+export function evidenceOf(ghost) {
+  return ghost.ev;
+}
