@@ -845,7 +845,7 @@ function updatePlayer(game, input, dt) {
   const P = TUNING.player;
   input = { ...input };
   // Hide button: follow the route to the nearest hiding place. Any manual move cancels it.
-  const manual = !!(input.left || input.right || input.up || input.down);
+  const manual = !!(input.left || input.right || input.up || input.down || input.stick);
   if (p.route && manual) p.route = null;
   if (p.route && p.route.length) {
     const wp = p.route[0];
@@ -868,6 +868,7 @@ function updatePlayer(game, input, dt) {
   if (input.right) mx += 1;
   if (input.up) my -= 1;
   if (input.down) my += 1;
+  if (input.stick) { mx = input.stick.x; my = input.stick.y; } // touch joystick: any direction
   const moving = mx !== 0 || my !== 0;
   if (moving) {
     const len = Math.hypot(mx, my);
@@ -970,7 +971,7 @@ function updateRoomHint(game, dt) {
   }
 }
 
-// One simulation step. input = {up,down,left,right,run,talk, actions:[...]}.
+// One simulation step. input = {up,down,left,right,run,talk, stick:{x,y} or null, actions:[...]}.
 export function step(game, input, dt) {
   if (game.status !== 'playing' || game.paused) return;
   game.time += dt;

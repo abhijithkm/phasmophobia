@@ -7,6 +7,7 @@ import { Board, helpFor } from './ui/Board.jsx';
 import { Casebook } from './ui/Casebook.jsx';
 import { Places } from './ui/Places.jsx';
 import { Portrait } from './ui/Portrait.jsx';
+import { Joystick } from './ui/Joystick.jsx';
 import { Icon } from './ui/icons.jsx';
 import { clockText } from './ui/clock.js';
 
@@ -63,7 +64,7 @@ const guideFor = ({ naming, night }, touch) => [
     spot: 'map',
     title: 'Move quietly',
     text: touch
-      ? 'Use the arrows to walk. The ring around you shows how far your noise carries. Holding Run is faster, but much louder.'
+      ? 'Drag the joystick to walk. The ring around you shows how far your noise carries. Holding Run is faster, but much louder.'
       : 'Walk with W A S D or the arrow keys. The ring around you shows how far your noise carries. Holding Shift is faster, but much louder.',
   },
   { spot: 'board', title: 'Search with the bell board', text: 'Each tool finds the evidence written under it. Switch one on and walk the rooms. A dotted mint ring marks a find: stand still beside it and press X.' },
@@ -129,8 +130,6 @@ const KEYS = [
   ['M', 'Sound on or off'],
   ['P or Esc', 'Pause'],
 ];
-
-const ARROWS = [['up', 'M12 6l7 10H5z'], ['left', 'M6 12l10-7v14z'], ['right', 'M18 12L8 5v14z'], ['down', 'M12 18L5 8h14z']];
 
 export default function App() {
   const canvasRef = useRef(null);
@@ -324,10 +323,11 @@ export default function App() {
         g.paused = pausedRef.current || guideRef.current || pickingRef.current;
         const k = keysRef.current;
         const input = {
-          up: !!(k.w || k.arrowup || k.t_up),
-          down: !!(k.s || k.arrowdown || k.t_down),
-          left: !!(k.a || k.arrowleft || k.t_left),
-          right: !!(k.d || k.arrowright || k.t_right),
+          up: !!(k.w || k.arrowup),
+          down: !!(k.s || k.arrowdown),
+          left: !!(k.a || k.arrowleft),
+          right: !!(k.d || k.arrowright),
+          stick: k.stick,
           run: !!(k.shift || k.t_run),
           talk: !!k.e,
           actions: actionsRef.current.splice(0),
@@ -376,7 +376,7 @@ export default function App() {
   const hunting = !!h && h.hunt.active && !over;
   const say = (text) => (touch ? forTouch(text) : text);
 
-  // Touch controls: hold to move or run.
+  // Touch controls: hold to run.
   const hold = (name) => ({
     onPointerDown: (e) => {
       e.preventDefault();
@@ -569,13 +569,7 @@ export default function App() {
           {h && <Board h={h} onUse={useTool} onAsk={setAsked} />}
 
           <div className="touch">
-            <div className="dpad" role="group" aria-label="Walk">
-              {ARROWS.map(([d, path]) => (
-                <button key={d} className={`d-${d}`} aria-label={`Walk ${d}`} {...hold(`t_${d}`)}>
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d={path} /></svg>
-                </button>
-              ))}
-            </div>
+            <Joystick onMove={(dir) => { keysRef.current.stick = dir; }} />
             <button className="t-run" {...hold('t_run')}>Run<small>hold, loud</small></button>
             <button className="t-book" onClick={() => setBookOpen(true)}>Casebook</button>
           </div>
