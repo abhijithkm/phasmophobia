@@ -33,5 +33,6 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | `src/render.js` | Canvas drawing: floors, walls, light, entity, player |
 | `src/props.js` | Furniture and hiding-place art |
 | `src/ghosts.js` | Entities, evidence and tools |
+| `src/record.js` | Wins, earliest times and named entities, saved in the player's browser |
 | `src/sound.js` | Synthesised sound effects |
 | `src/levels/` | One data file per level, plus shared level rules |

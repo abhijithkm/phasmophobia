@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { LEVELS } from '../game.js';
+import { GHOSTS, LEVELS } from '../game.js';
+import { loadRecord } from '../record.js';
 import { drawPlan } from '../render.js';
 import { clockText } from './clock.js';
 
@@ -13,9 +14,16 @@ const watchFor = (lv) => [
   lv.lockable && 'One door is locked each night.',
 ].filter(Boolean);
 
+const recordText = (r, lv) =>
+  !r?.wins
+    ? (r?.nights ? 'Not won yet' : 'Not played yet')
+    : `Won ${r.wins} of ${r.nights} ${r.nights === 1 ? 'night' : 'nights'}, earliest ${clockText(r.best, lv.tuning.night.length)}`;
+
 // Opening screen: choose a place and see its real floor plan before going in.
 export function Places({ current, canReturn, onReturn, onStart }) {
   const [i, setI] = useState(current);
+  const [record] = useState(loadRecord); // read each time this screen opens
+  const namedCount = GHOSTS.filter((g) => record.named[g.name]).length;
   const plan = useRef(null);
   const lv = LEVELS[i];
   useEffect(() => { drawPlan(plan.current, i); }, [i]);
@@ -31,7 +39,7 @@ export function Places({ current, canReturn, onReturn, onStart }) {
           {LEVELS.map((p, n) => (
             <li key={p.id}>
               <button className={`place ${n === i ? 'is-picked' : ''}`} aria-pressed={n === i} onClick={() => setI(n)} onDoubleClick={() => onStart(n)}>
-                <span className="place-name">{p.name}</span>
+                <span className="place-name">{p.name}<small>{recordText(record.places[p.id], p)}</small></span>
                 <span className="place-grade">{GRADE[n]}</span>
               </button>
             </li>
@@ -47,6 +55,17 @@ export function Places({ current, canReturn, onReturn, onStart }) {
             {notes.map((n) => <li key={n}>{n}</li>)}
           </ul>
         </div>
+        <section className="named">
+          <h2>Named so far <span>{namedCount} of {GHOSTS.length}</span></h2>
+          <ul>
+            {GHOSTS.map((g) => (
+              <li key={g.name} className={record.named[g.name] ? 'is-named' : ''}>
+                {g.name}
+                <small>{record.named[g.name] ? (record.named[g.name] === 1 ? 'Once' : `${record.named[g.name]} times`) : 'Not yet'}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
         <div className="place-go">
           {canReturn && <button onClick={onReturn}>Back to the night</button>}
           <button className="primary big" autoFocus onClick={() => onStart(i)}>Start the night</button>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { createGame, step, guessGhost, typesAllowed, TUNING, EVIDENCE, TILE, COLS, ROWS, LEVELS } from './game.js';
+import { createGame, step, guessGhost, typesAllowed, TUNING, EVIDENCE, GHOSTS, TILE, COLS, ROWS, LEVELS } from './game.js';
 import { draw, promptFor, SCALE } from './render.js';
 import { sound } from './sound.js';
+import { recordNight } from './record.js';
 import { Board } from './ui/Board.jsx';
 import { Casebook } from './ui/Casebook.jsx';
 import { Places } from './ui/Places.jsx';
@@ -158,6 +159,7 @@ export default function App() {
   const [bookOpen, setBookOpen] = useState(false); // small screens only: the casebook covers the controls
   const [wholeMap, setWholeMap] = useState(false); // small screens only: the whole plan, or close to the player
   const [toasts, setToasts] = useState([]);
+  const [news, setNews] = useState(null); // what the last finished night added to the record
   const guide = guideFor(tuning, touch);
 
   const setPause = (on) => {
@@ -300,6 +302,10 @@ export default function App() {
           actions: actionsRef.current.splice(0),
         };
         if (!g.paused && g.status === 'playing') step(g, input, dt);
+        if (g.status !== 'playing' && !g.recorded) {
+          g.recorded = true;
+          setNews(recordNight({ levelId: g.level.id, won: g.status === 'won', time: g.time, entity: g.ghost.type }));
+        }
         // Sounds play right away. Messages are picked up by the 10 Hz update below.
         const evs = g.events.splice(0);
         for (const ev of evs) sound.play(ev.type);
@@ -347,6 +353,16 @@ export default function App() {
     onContextMenu: (e) => e.preventDefault(),
   });
 
+  const endNews = () => {
+    if (h.status !== 'won' || !news) return null;
+    const lines = [
+      news.firstWin && `Your first win at ${level.name}.`,
+      news.bestTime && 'Your earliest win here so far.',
+      news.newEntity && `New entity named: ${news.namedCount} of ${GHOSTS.length}.`,
+    ].filter(Boolean);
+    return lines.length > 0 && <p className="end-news">{lines.join(' ')}</p>;
+  };
+
   const endCard = () => {
     const how = {
       won: `Named at ${clockText(h.time, tuning.night.length)}.`,
@@ -357,6 +373,7 @@ export default function App() {
       <div className="card end" role="dialog" aria-label="Night over">
         <h2>{h.status === 'won' ? 'You named it' : 'The night is lost'}</h2>
         <p>{how} It was the <strong>{h.ghostType.replace(/^The /, '')}</strong>.</p>
+        {endNews()}
         <ul className="end-ev">
           {h.ghostEv.map((k) => (
             <li key={k} className={h.found[k] ? 'is-found' : ''}>
