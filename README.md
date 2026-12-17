@@ -20,6 +20,7 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | Move / run / talk | WASD or arrows / Shift / E |
 | Tools / lamp | 1 to 6 / F |
 | Examine / door / hide | X / Q / H |
+| Walk with a joystick instead | Pause, then Walk with |
 | Sound on or off | M |
 | Pause | P or Esc |
 | New night, once this one is over | R |

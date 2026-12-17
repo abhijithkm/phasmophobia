@@ -177,6 +177,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .card.pause { width: min(100%, 680px); }
 .pause-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .pause-acts { display: grid; gap: 8px; align-content: start; }
+.choice { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; }
+.choice button { padding-inline: 6px; }
+.choice [aria-pressed='true'] { background: var(--enamel); color: var(--ink); border-color: var(--enamel); }
 .vol { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .vol input { flex: 1; min-width: 0; accent-color: var(--enamel); }
 .keys { display: grid; align-content: start; }
@@ -231,21 +234,39 @@ canvas { display: block; width: 100%; height: 100%; }
 .named .is-named { background: var(--board-2); border: 1px solid var(--violet); color: var(--text); }
 .end-news { font-weight: 700; }
 
-/* ---------- touch controls ---------- */
-.touch { display: none; }
-@media (max-width: 900px), (pointer: coarse) {
-  .touch { display: grid; grid-template-columns: auto 1fr 1fr; gap: 12px; align-items: center; }
-  .touch button { align-self: stretch; }
-  .touch button { touch-action: none; user-select: none; -webkit-user-select: none; }
-  .touch .t-book { touch-action: manipulation; }
-  .touch small { display: block; font-weight: 500; color: var(--muted); }
-  .stick { position: relative; width: 128px; aspect-ratio: 1; border: 2px solid var(--rail); border-radius: 50%; background: radial-gradient(circle, var(--board-2) 30%, var(--board)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .knob { position: absolute; inset: 27%; border-radius: 50%; background: var(--lime); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6); }
+/* ---------- joystick ---------- */
+.touch { display: grid; grid-template-columns: auto 1fr 1fr; gap: 12px; align-items: center; }
+.touch button { align-self: stretch; }
+.touch button { touch-action: none; user-select: none; -webkit-user-select: none; }
+.touch .t-book { touch-action: manipulation; }
+.touch small { display: block; font-weight: 500; color: var(--muted); }
+.stick { position: relative; width: 128px; aspect-ratio: 1; border: 2px solid var(--rail); border-radius: 50%; background: radial-gradient(circle, var(--board-2) 30%, var(--board)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.knob { position: absolute; inset: 27%; border-radius: 50%; background: var(--lime); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6); }
+.t-run.is-on { background: var(--apricot); color: var(--ink); }
+.t-run.is-on small { color: inherit; }
+@media (max-width: 900px), (max-height: 500px) and (orientation: landscape), (pointer: coarse) {
   .plate kbd, .bell { display: none; }
   .plate-top { grid-template-columns: 1fr; justify-items: center; padding: 0; }
 }
 /* With room for it, the casebook is always on screen and needs no button. */
 @media (min-width: 901px) { .t-book { display: none; } }
+/* On a large screen the joystick sits beside the bell board, so the map keeps its height. */
+@media (min-width: 901px) and (min-height: 501px), (min-width: 901px) and (orientation: portrait) {
+  .has-stick .desk { display: grid; grid-template: "map map" minmax(0, 1fr) "walk status" auto "walk board" auto / auto minmax(0, 1fr); column-gap: 18px; }
+  .has-stick .map-slot { grid-area: map; }
+  .has-stick .status { grid-area: status; }
+  .has-stick .board { grid-area: board; }
+  .touch { grid-area: walk; grid-template-columns: auto 78px; align-self: end; }
+  .touch .t-run { padding-inline: 4px; }
+}
+@media (min-width: 901px) and (max-width: 1500px) and (min-height: 501px) {
+  .has-stick .desk { grid-template-areas: "map map" "status status" "walk board"; }
+  .has-stick .board { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .has-stick .plate-ev { white-space: normal; }
+  .has-stick .acts .plate { flex-direction: row; justify-content: center; gap: 6px; padding-block: 5px; }
+  .has-stick .acts .plate-top { width: auto; display: flex; gap: 6px; padding: 0; }
+  .has-stick .acts .plate-ev { display: none; }
+}
 
 /* ---------- narrow windows ---------- */
 @media (max-width: 1340px) {
@@ -253,7 +274,7 @@ canvas { display: block; width: 100%; height: 100%; }
   .status { min-height: 48px; }
   .hint { line-height: 1.2; }
 }
-@media (max-width: 1120px) and (min-width: 901px) {
+@media (max-width: 1120px) and (min-width: 901px) and (min-height: 501px) {
   .table { grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; padding-inline: 12px; }
   .sus-head, .sus { grid-template-columns: minmax(0, 1fr) repeat(6, 25px); }
   .state { display: none; }
@@ -262,7 +283,7 @@ canvas { display: block; width: 100%; height: 100%; }
 }
 
 /* Phones and small tablets: the map follows the player, and the casebook is a sheet over the controls. */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
   .table { grid-template-columns: minmax(0, 1fr); padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
   .casebook { display: none; position: fixed; inset: auto 0 0; z-index: 20; height: min(80dvh, 640px); border-radius: 14px 14px 0 0; border-top: 2px solid var(--enamel); box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.7); }
   .is-book .casebook, [data-guide='casebook'] .casebook { display: flex; }

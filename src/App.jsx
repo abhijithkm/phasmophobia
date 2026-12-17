@@ -29,7 +29,7 @@ const NOISE_LABEL = {
   examine: 'Examining',
 };
 
-// Saved between visits: sound volume, mute, the last place, tool help already read, and whether the guide was finished.
+// Saved between visits: sound volume, mute, keyboard or joystick, the last place, tool help already read, and whether the guide was finished.
 const PREF_KEY = 'hollow-house-prefs';
 function loadPrefs() {
   try {
@@ -54,16 +54,18 @@ const KEY_TOOL = {
 };
 
 // Touch players get the button name instead of the key. styles.css shows the touch controls on the same screens.
-const TOUCH = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+const TOUCH = window.matchMedia('(max-width: 900px), (max-height: 500px) and (orientation: landscape), (pointer: coarse)');
+// Phones always get the joystick. Larger screens can choose, and start with whatever suits the device.
+const PHONE = window.matchMedia('(max-width: 900px), (max-height: 500px) and (orientation: landscape)');
 const forTouch = (text) => text.replace(/press X/g, 'tap Examine').replace(/press H/g, 'tap Hide').replace(/with Q/g, 'with Door');
 
 // First-night guide. Each step lights up the part of the screen it is about.
-const guideFor = ({ naming, night }, touch) => [
+const guideFor = ({ naming, night }, stick) => [
   { spot: 'casebook', title: 'Work out what it is', text: 'One of eight entities is in the building. Each leaves three kinds of evidence, shown as symbols in the casebook. Name the right one before 6:00 AM.' },
   {
     spot: 'map',
     title: 'Move quietly',
-    text: touch
+    text: stick
       ? 'Drag the joystick to walk. The ring around you shows how far your noise carries. Holding Run is faster, but much louder.'
       : 'Walk with W A S D or the arrow keys. The ring around you shows how far your noise carries. Holding Shift is faster, but much louder.',
   },
@@ -157,6 +159,10 @@ export default function App() {
   const pickingRef = useRef(true);
   const [night, setNight] = useState(0); // counts new nights, so the casebook starts clean
   const [touch, setTouch] = useState(TOUCH.matches);
+  const [phone, setPhone] = useState(PHONE.matches);
+  const [controls, setControls] = useState(['keys', 'stick'].includes(PREFS.controls) ? PREFS.controls : null);
+  const [runOn, setRunOn] = useState(false); // Run switched on with a mouse
+  const stick = phone || (controls ? controls === 'stick' : touch);
   const [muted, setMuted] = useState(PREFS.muted === true);
   const [volume, setVolume] = useState(sound.volume);
   const [bookOpen, setBookOpen] = useState(false); // small screens only: the casebook covers the controls
@@ -166,7 +172,7 @@ export default function App() {
   const tipRef = useRef({ read: new Set(Array.isArray(PREFS.toolsRead) ? PREFS.toolsRead : []) });
   const [toasts, setToasts] = useState([]);
   const [news, setNews] = useState(null); // what the last finished night added to the record
-  const guide = guideFor(tuning, touch);
+  const guide = guideFor(tuning, stick);
 
   const setPause = (on) => {
     pausedRef.current = on;
@@ -179,6 +185,8 @@ export default function App() {
     actionsRef.current = [];
     setNight((n) => n + 1);
     setTip(null);
+    setRunOn(false);
+    keysRef.current.t_run = false;
     setBookOpen(false);
     setPause(false);
   };
@@ -245,6 +253,16 @@ export default function App() {
     savePrefs({ volume: v });
   };
 
+  const letGo = () => {
+    keysRef.current = {};
+    setRunOn(false);
+  };
+  const chooseControls = (to) => {
+    letGo();
+    setControls(to);
+    savePrefs({ controls: to });
+  };
+
   const pushToast = (text, kind = '') => {
     const id = Math.random().toString(36).slice(2);
     setToasts((t) => [...t, { id, text, kind }].slice(-2));
@@ -254,13 +272,15 @@ export default function App() {
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => { reduceRef.current = mq.matches; };
-    const syncTouch = () => setTouch(TOUCH.matches);
+    const syncTouch = () => { setTouch(TOUCH.matches); setPhone(PHONE.matches); };
     sync();
     mq.addEventListener('change', sync);
     TOUCH.addEventListener('change', syncTouch);
+    PHONE.addEventListener('change', syncTouch);
     return () => {
       mq.removeEventListener('change', sync);
       TOUCH.removeEventListener('change', syncTouch);
+      PHONE.removeEventListener('change', syncTouch);
     };
   }, []);
 
@@ -292,12 +312,9 @@ export default function App() {
     const onUp = (e) => {
       keysRef.current[e.key.toLowerCase()] = false;
     };
-    const onBlur = () => {
-      keysRef.current = {};
-    };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener('blur', letGo);
     const onVisible = () => sound.setHidden(document.hidden);
     document.addEventListener('visibilitychange', onVisible);
 
@@ -365,7 +382,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('blur', letGo);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
@@ -376,17 +393,22 @@ export default function App() {
   const hunting = !!h && h.hunt.active && !over;
   const say = (text) => (touch ? forTouch(text) : text);
 
-  // Touch controls: hold to run.
-  const hold = (name) => ({
+  // A finger holds Run. A mouse is busy with the joystick, so a click switches Run on or off instead.
+  const run = (on) => { keysRef.current.t_run = on; };
+  const lift = (e) => { if (e.pointerType !== 'mouse') run(false); };
+  const holdRun = {
     onPointerDown: (e) => {
       e.preventDefault();
-      keysRef.current[name] = true;
+      if (e.pointerType !== 'mouse') { run(true); return; }
+      if (e.button !== 0) return;
+      run(!runOn);
+      setRunOn(!runOn);
     },
-    onPointerUp: () => (keysRef.current[name] = false),
-    onPointerLeave: () => (keysRef.current[name] = false),
-    onPointerCancel: () => (keysRef.current[name] = false),
+    onPointerUp: lift,
+    onPointerLeave: lift,
+    onPointerCancel: lift,
     onContextMenu: (e) => e.preventDefault(),
-  });
+  };
 
   const endNews = () => {
     if (h.status !== 'won' || !news) return null;
@@ -464,6 +486,13 @@ export default function App() {
             : <button onClick={() => setSureRestart(true)}>Restart the night</button>}
           <button onClick={() => showPlaces(true)}>Choose another place</button>
           <button onClick={toggleSound}>{muted ? 'Turn sound on' : 'Turn sound off'}</button>
+          {!phone && (
+            <div className="choice" role="group" aria-label="Walk with">
+              <span>Walk with</span>
+              <button aria-pressed={!stick} onClick={() => chooseControls('keys')}>Keyboard</button>
+              <button aria-pressed={stick} onClick={() => chooseControls('stick')}>Joystick</button>
+            </div>
+          )}
           <label className="vol">
             Volume
             <input type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => onVolume(parseFloat(e.target.value))} />
@@ -483,7 +512,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${hunting ? 'is-hunt' : ''} ${h?.state === 'chase' && !over ? 'is-chase' : ''} ${bookOpen ? 'is-book' : ''}`}
+      className={`app ${hunting ? 'is-hunt' : ''} ${h?.state === 'chase' && !over ? 'is-chase' : ''} ${bookOpen ? 'is-book' : ''} ${stick ? 'has-stick' : ''}`}
       data-guide={guiding ? guide[guideStep].spot : undefined}
     >
       {picking && (
@@ -568,11 +597,13 @@ export default function App() {
 
           {h && <Board h={h} onUse={useTool} onAsk={setAsked} />}
 
-          <div className="touch">
-            <Joystick onMove={(dir) => { keysRef.current.stick = dir; }} />
-            <button className="t-run" {...hold('t_run')}>Run<small>hold, loud</small></button>
-            <button className="t-book" onClick={() => setBookOpen(true)}>Casebook</button>
-          </div>
+          {stick && (
+            <div className="touch">
+              <Joystick onMove={(dir) => { keysRef.current.stick = dir; }} />
+              <button className={`t-run ${runOn ? 'is-on' : ''}`} {...holdRun}>Run<small>{touch ? 'hold, loud' : runOn ? 'on, loud' : 'click, loud'}</small></button>
+              <button className="t-book" onClick={() => setBookOpen(true)}>Casebook</button>
+            </div>
+          )}
         </section>
 
         {h && (
