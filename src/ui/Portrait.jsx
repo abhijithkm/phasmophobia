@@ -1,4 +1,5 @@
-// The true form of each entity, shown only on the result card. During the night they all look the same.
+// The true form of each entity: on the result card, and on the opening screen once it has been named.
+// During the night they all look the same.
 // Violet is the entity colour, so every portrait uses these shades and nothing else.
 const D = '#1a0f24', S = '#3d2a63', M = '#6f55b8', V = '#b9a2ff', L = '#efe8ff';
 const line = (d, stroke = L, width = 2) => <path d={d} fill="none" stroke={stroke} strokeWidth={width} />;
@@ -79,12 +80,15 @@ const ART = {
   </>,
 };
 
-export function Portrait({ name }) {
+// Stands in for an entity the player has not named yet.
+const UNKNOWN = <path d="M60 18C40 18 34 38 33 58 18 68 12 98 10 140h100c-2-42-8-72-23-82-1-20-7-40-27-40z" fill={S} />;
+
+export function Portrait({ name, unknown = false }) {
   return (
-    <svg className="portrait" viewBox="0 0 120 140" role="img" aria-label={name} strokeLinecap="round" strokeLinejoin="round">
+    <svg className="portrait" viewBox="0 0 120 140" role="img" aria-label={unknown ? `${name}, true form not seen` : name} strokeLinecap="round" strokeLinejoin="round">
       <rect width="120" height="140" fill={D} />
-      <circle cx="60" cy="60" r="56" fill={S} opacity=".55" />
-      {ART[name]}
+      {!unknown && <circle cx="60" cy="60" r="56" fill={S} opacity=".55" />}
+      {unknown ? UNKNOWN : ART[name]}
     </svg>
   );
 }

@@ -3,7 +3,7 @@ import { createGame, step, guessGhost, typesAllowed, TUNING, EVIDENCE, GHOSTS, T
 import { draw, promptFor, SCALE } from './render.js';
 import { sound } from './sound.js';
 import { recordNight } from './record.js';
-import { Board } from './ui/Board.jsx';
+import { Board, helpFor } from './ui/Board.jsx';
 import { Casebook } from './ui/Casebook.jsx';
 import { Places } from './ui/Places.jsx';
 import { Portrait } from './ui/Portrait.jsx';
@@ -28,7 +28,7 @@ const NOISE_LABEL = {
   examine: 'Examining',
 };
 
-// Saved between visits: sound volume, mute, the last place, and whether the first-night guide was finished.
+// Saved between visits: sound volume, mute, the last place, tool help already read, and whether the guide was finished.
 const PREF_KEY = 'hollow-house-prefs';
 function loadPrefs() {
   try {
@@ -162,6 +162,9 @@ export default function App() {
   const [volume, setVolume] = useState(sound.volume);
   const [bookOpen, setBookOpen] = useState(false); // small screens only: the casebook covers the controls
   const [wholeMap, setWholeMap] = useState(false); // small screens only: the whole plan, or close to the player
+  const [tip, setTip] = useState(null); // tool whose help line is up after its first use
+  const [asked, setAsked] = useState(null); // tool the mouse or Tab is on
+  const tipRef = useRef({ read: new Set(Array.isArray(PREFS.toolsRead) ? PREFS.toolsRead : []) });
   const [toasts, setToasts] = useState([]);
   const [news, setNews] = useState(null); // what the last finished night added to the record
   const guide = guideFor(tuning, touch);
@@ -176,6 +179,7 @@ export default function App() {
     gameRef.current = prepared ?? createGame(levelRef.current);
     actionsRef.current = [];
     setNight((n) => n + 1);
+    setTip(null);
     setBookOpen(false);
     setPause(false);
   };
@@ -200,7 +204,22 @@ export default function App() {
     setPause(!pausedRef.current);
   };
 
-  const useTool = (key) => actionsRef.current.push(key);
+  // The first time a tool is used, its help line takes the place of the hint for a few seconds.
+  // It counts as read only after it has been up for a moment, so switching on four in a row loses nothing.
+  const useTool = (key) => {
+    actionsRef.current.push(key);
+    const tip = tipRef.current;
+    const held = pausedRef.current || guideRef.current || pickingRef.current || gameRef.current.status !== 'playing';
+    if (held || tip.read.has(key)) return;
+    clearTimeout(tip.reading);
+    clearTimeout(tip.closing);
+    setTip(key);
+    tip.reading = setTimeout(() => {
+      tip.read.add(key);
+      savePrefs({ toolsRead: [...tip.read] });
+    }, 2500);
+    tip.closing = setTimeout(() => setTip(null), 7000);
+  };
 
   // Opening the guide holds the night; closing it lets the night run.
   const setGuide = (on) => {
@@ -265,7 +284,7 @@ export default function App() {
       if (k.startsWith('arrow')) e.preventDefault();
       keysRef.current[k] = true;
       if (e.repeat) return;
-      if (KEY_TOOL[k]) actionsRef.current.push(KEY_TOOL[k]);
+      if (KEY_TOOL[k]) useTool(KEY_TOOL[k]);
       if (k === 'p' || k === 'escape') togglePause();
       if (k === 'm') toggleSound();
       // R sits next to E, so it only starts a new night once this one is over.
@@ -457,6 +476,8 @@ export default function App() {
     </div>
   );
 
+  // Once it has seen the player, the warning matters more than a tool's help.
+  const help = !over && helpFor(asked ?? (h?.state === 'chase' ? null : tip));
   const roomHint = h?.roomHint && !hunting && !over;
   const noiseTiles = h ? Math.round(h.noiseKind === 'talk' ? TUNING.player.talkNoise : h.noise * TUNING.player.runNoise) : 0;
 
@@ -540,10 +561,12 @@ export default function App() {
               </span>
               <span className="noise-text">{NOISE_LABEL[h?.noiseKind || 'still']}</span>
             </div>
-            <p className={`hint ${roomHint ? 'is-clue' : ''}`} aria-live="polite">{h ? say(roomHint ? h.roomHint : h.hint) : ''}</p>
+            {help
+              ? <p className="hint is-help" aria-live="polite"><b>{help.label}.</b> {help.help}</p>
+              : <p className={`hint ${roomHint ? 'is-clue' : ''}`} aria-live="polite">{h ? say(roomHint ? h.roomHint : h.hint) : ''}</p>}
           </div>
 
-          {h && <Board h={h} onUse={useTool} />}
+          {h && <Board h={h} onUse={useTool} onAsk={setAsked} />}
 
           <div className="touch">
             <div className="dpad" role="group" aria-label="Walk">

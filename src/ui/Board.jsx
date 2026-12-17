@@ -2,11 +2,13 @@ import { TOOLS, EVIDENCE } from '../game.js';
 import { Icon } from './icons.jsx';
 
 const ACTIONS = [
-  { key: 'flash', label: 'Lamp', num: 'F', does: 'Long beam' },
-  { key: 'door', label: 'Door', num: 'Q', does: 'Open or shut' },
-  { key: 'examine', label: 'Examine', num: 'X', does: 'Stand still' },
-  { key: 'hide', label: 'Hide', num: 'H', does: 'Nearest place' },
+  { key: 'flash', label: 'Lamp', num: 'F', does: 'Long beam', help: 'Lets you see the entity from further away. It does not find evidence.' },
+  { key: 'door', label: 'Door', num: 'Q', does: 'Open or shut', help: 'The nearest door. Shut, it blocks the entity\'s view and slows it down.' },
+  { key: 'examine', label: 'Examine', num: 'X', does: 'Stand still', help: 'Stand beside a mint ring and keep still for three seconds to record it.' },
+  { key: 'hide', label: 'Hide', num: 'H', does: 'Nearest place', help: 'Walks you to the nearest hiding place. Keep still there until the hunt ends.' },
 ];
+
+export const helpFor = (key) => [...TOOLS, ...ACTIONS].find((t) => t.key === key);
 
 // What a tool senses right now. This means the entity is close; it is not recorded evidence.
 const sensing = (t, h) =>
@@ -16,9 +18,16 @@ const sensing = (t, h) =>
   '';
 
 // The bell board: one plate per tool, labelled with the evidence it finds.
-export function Board({ h, onUse }) {
+export function Board({ h, onUse, onAsk }) {
   // A mouse click drops focus, so Space or Enter does not press the plate again while walking.
   const dropFocus = (e) => { if (e.detail) e.target.closest('button')?.blur(); };
+  // Pointing at a plate, or reaching it with Tab, shows its help line. A finger gets it on first use instead.
+  const ask = (key) => ({
+    onPointerEnter: (e) => { if (e.pointerType === 'mouse') onAsk(key); },
+    onPointerLeave: () => onAsk(null),
+    onFocus: (e) => { if (e.target.matches(':focus-visible')) onAsk(key); },
+    onBlur: () => onAsk(null),
+  });
   const ready = h.prompt?.split(' · ')[0];
   return (
     <div className="board" onClick={dropFocus}>
@@ -33,7 +42,7 @@ export function Board({ h, onUse }) {
               key={t.key}
               className={`plate ${on ? 'is-on' : ''} ${found ? 'is-found' : ''} ${sense ? 'is-sensing' : ''}`}
               onClick={() => onUse(t.key)}
-              title={`${t.label}: ${t.note.toLowerCase()}`}
+              {...ask(t.key)}
               aria-label={`${t.label}, key ${t.num}. Finds ${EVIDENCE[t.ev]}${found ? ', found' : ''}${sense ? `. ${sense}` : ''}`}
               aria-pressed={toggle ? on : undefined}
             >
@@ -56,6 +65,7 @@ export function Board({ h, onUse }) {
               key={a.key}
               className={`plate act-${a.key} ${on ? 'is-on' : ''} ${ready === a.num ? 'is-ready' : ''}`}
               onClick={() => onUse(a.key)}
+              {...ask(a.key)}
               aria-label={`${a.label}, key ${a.num}. ${a.does}`}
               aria-pressed={a.key === 'flash' ? !!h.flash : undefined}
             >

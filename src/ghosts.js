@@ -11,13 +11,14 @@ export const EVIDENCE = {
 };
 
 // Equipment. "toggle" tools switch on and off; "action" tools do something once when used.
+// "help" is the line shown the first time a tool is used, and on hover. Keep it under 80 characters.
 export const TOOLS = [
-  { key: 'thermal', label: 'Thermal reader', short: 'Thermal', ev: 'COLD', num: '1', kind: 'toggle', note: 'Reads cold air' },
-  { key: 'lantern', label: 'Lantern gauge', short: 'Lantern', ev: 'BENT', num: '2', kind: 'toggle', note: 'Watches the flame' },
-  { key: 'knock', label: 'Knock logger', short: 'Knock', ev: 'KNOCK', num: '3', kind: 'action', note: 'Knock on the wall' },
-  { key: 'dust', label: 'Dust torch', short: 'Dust torch', ev: 'WET', num: '4', kind: 'toggle', note: 'Shows wet prints' },
-  { key: 'watch', label: 'Pocket watch', short: 'Watch', ev: 'STOP', num: '5', kind: 'toggle', note: 'Checks the time' },
-  { key: 'tray', label: 'Salt tray', short: 'Salt tray', ev: 'SALT', num: '6', kind: 'action', note: 'Lay it on the floor' },
+  { key: 'thermal', label: 'Thermal reader', short: 'Thermal', ev: 'COLD', num: '1', kind: 'toggle', help: 'Leave it on. Rings mark cold ash. The bell means a cold entity is near.' },
+  { key: 'lantern', label: 'Lantern gauge', short: 'Lantern', ev: 'BENT', num: '2', kind: 'toggle', help: 'Leave it on. Rings mark bent light. The bell means the entity bends the flame.' },
+  { key: 'knock', label: 'Knock logger', short: 'Knock', ev: 'KNOCK', num: '3', kind: 'action', help: 'Use it once in each room and look for a ring. Loud, so not in a hunt.' },
+  { key: 'dust', label: 'Dust torch', short: 'Dust torch', ev: 'WET', num: '4', kind: 'toggle', help: 'Leave it on. Rings mark wet footprints. It also shows fresh prints near you.' },
+  { key: 'watch', label: 'Pocket watch', short: 'Watch', ev: 'STOP', num: '5', kind: 'toggle', help: 'Leave it on. Rings mark stopped clocks. The bell means the entity stopped it.' },
+  { key: 'tray', label: 'Salt tray', short: 'Salt tray', ev: 'SALT', num: '6', kind: 'action', help: 'Use it once in each room and look for a ring. It works for a few seconds.' },
 ];
 
 export const ENTITIES = [

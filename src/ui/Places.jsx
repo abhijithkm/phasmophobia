@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createGame, GHOSTS, LEVELS } from '../game.js';
 import { loadRecord } from '../record.js';
 import { drawPlan } from '../render.js';
+import { Portrait } from './Portrait.jsx';
 import { clockText } from './clock.js';
 
 const GRADE = ['Easiest', 'Easy', 'Fair', 'Hard', 'Hardest'];
@@ -62,8 +63,11 @@ export function Places({ current, canReturn, onReturn, onStart }) {
           <ul>
             {GHOSTS.map((g) => (
               <li key={g.name} className={record.named[g.name] ? 'is-named' : ''}>
-                {g.name}
-                <small>{record.named[g.name] ? (record.named[g.name] === 1 ? 'Once' : `${record.named[g.name]} times`) : 'Not yet'}</small>
+                <Portrait name={g.name} unknown={!record.named[g.name]} />
+                <span>
+                  {g.name}
+                  <small>{record.named[g.name] ? (record.named[g.name] === 1 ? 'Once' : `${record.named[g.name]} times`) : 'Not yet'}</small>
+                </span>
               </li>
             ))}
           </ul>
