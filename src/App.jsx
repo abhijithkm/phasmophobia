@@ -1,28 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { createGame, step, guessGhost, TOOLS, GHOSTS, EVIDENCE, TILE, COLS, ROWS, LEVELS } from './game.js';
-import { draw, promptFor } from './render.js';
+import { createGame, step, guessGhost, typesAllowed, TUNING, EVIDENCE, TILE, COLS, ROWS, LEVELS } from './game.js';
+import { draw, promptFor, SCALE } from './render.js';
 import { sound } from './sound.js';
+import { Board } from './ui/Board.jsx';
+import { Casebook } from './ui/Casebook.jsx';
+import { Places } from './ui/Places.jsx';
+import { Icon } from './ui/icons.jsx';
+import { clockText } from './ui/clock.js';
 
 const STATE_LABEL = {
-  dormant: 'Quiet',
-  warning: 'Warning',
-  roam: 'Roaming',
-  investigate: 'Investigating',
-  chase: 'Chasing',
-  search: 'Searching',
+  warning: 'it wakes',
+  roam: 'it roams',
+  investigate: 'it heard you',
+  chase: 'it sees you',
+  search: 'it searches',
 };
 
 const NOISE_LABEL = {
-  still: 'Still (silent)',
-  walk: 'Walking (quiet)',
-  run: 'Running (loud)',
-  talk: 'Talking (loud)',
-  knock: 'Knock (loud)',
-  tray: 'Tray (quiet)',
-  examine: 'Examining (a little noise)',
+  still: 'Silent',
+  walk: 'Walking',
+  run: 'Running, loud',
+  talk: 'Talking, loud',
+  knock: 'Knock, loud',
+  tray: 'Tray',
+  examine: 'Examining',
 };
 
-// Saved between visits: sound volume, mute, and whether the first-night guide was finished.
+// Saved between visits: sound volume, mute, the last place, and whether the first-night guide was finished.
 const PREF_KEY = 'hollow-house-prefs';
 function loadPrefs() {
   try {
@@ -46,39 +50,44 @@ const KEY_TOOL = {
   f: 'flash', q: 'door', x: 'examine', h: 'hide',
 };
 
-// First-night guide: one step at a time. Some numbers differ per level.
-const guideFor = ({ naming, night, spots }) => [
-  { title: 'Move', text: 'Use W A S D or the arrow keys. On a phone, use the arrows under the map. Walking is quiet.' },
-  { title: 'Lamp', text: 'Press F for the lamp beam. It reaches far ahead and makes no noise.' },
-  { title: 'A tool', text: 'Press 1 for the thermal reader. Cold air means something cold is close by.' },
-  { title: 'Find evidence', text: 'Turn on the tool that matches a spot, then walk close. A dotted mint ring appears only then. Stand still and press X for three seconds to examine it.' },
-  { title: 'Unlocks', text: `You can record ${spots.startTypes === 1 ? 'one kind' : `${spots.startTypes} kinds`} of evidence from the start. One more unlocks after each hunt. A faint line in a room means it holds evidence you can record now.` },
-  { title: 'Shut a door', text: 'Stand next to a door and press Q to shut it. Shut doors block sight. A door never shuts on someone in the doorway.' },
-  { title: 'Hide', text: 'Stand on a hiding place (mint outline) and keep still. Press H to walk to the nearest one.' },
-  { title: 'Name it', text: `You can name the entity in your journal once you have ${naming.minTypes} kinds of evidence and the clock shows ${clockText(naming.minTime, night.length)}. Your first wrong name starts a hunt, and you must survive it before you name again. A second wrong name loses the night.` },
+// Touch players get the button name instead of the key. styles.css shows the touch controls on the same screens.
+const TOUCH = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+const forTouch = (text) => text.replace(/press X/g, 'tap Examine').replace(/press H/g, 'tap Hide').replace(/with Q/g, 'with Door');
+
+// First-night guide. Each step lights up the part of the screen it is about.
+const guideFor = ({ naming, night }, touch) => [
+  { spot: 'casebook', title: 'Work out what it is', text: 'One of eight entities is in the building. Each leaves three kinds of evidence, shown as symbols in the casebook. Name the right one before 6:00 AM.' },
+  {
+    spot: 'map',
+    title: 'Move quietly',
+    text: touch
+      ? 'Use the arrows to walk. The ring around you shows how far your noise carries. Holding Run is faster, but much louder.'
+      : 'Walk with W A S D or the arrow keys. The ring around you shows how far your noise carries. Holding Shift is faster, but much louder.',
+  },
+  { spot: 'board', title: 'Search with the bell board', text: 'Each tool finds the evidence written under it. Switch one on and walk the rooms. A dotted mint ring marks a find: stand still beside it and press X.' },
+  { spot: 'map', title: 'Live through the hunts', text: 'When it wakes, shut doors behind you with Q, or press H to walk to the nearest hiding place. Then keep still. After a hunt you can record one more kind of evidence.' },
+  { spot: 'casebook', title: 'Name it', text: `Naming opens at ${clockText(naming.minTime, night.length)}, once you have ${naming.minTypes} kinds of evidence. Your first wrong name starts a hunt. A second loses the night.` },
 ];
 
 function snapshot(g) {
+  const used = (k) => g.toolUsedAt[k] !== undefined && g.time - g.toolUsedAt[k] <= TUNING.spots.toolWindow;
   return {
     status: g.status,
-    endReason: g.endReason,
     endKind: g.endKind,
     nameLocked: g.nameLocked,
-    paused: g.paused,
+    wrongNames: g.wrongNames,
     time: g.time,
     state: g.ghost.state,
     hunt: { ...g.hunt },
     noise: g.noise,
     noiseKind: g.noiseKind,
-    hidden: g.player.hidden,
-    inHide: g.player.inHide,
     flash: g.player.flash,
     lampLocked: g.time < g.lampLockedUntil,
     found: { ...g.found },
+    allowed: typesAllowed(g),
     tools: { ...g.tools },
+    inUse: { knock: used('knock'), tray: used('tray') },
     readings: { ...g.readings },
-    tray: !!g.tray,
-    identified: g.identified,
     messages: [...g.messages].reverse(),
     hint: g.hint,
     roomHint: g.roomHint,
@@ -90,36 +99,39 @@ function snapshot(g) {
   };
 }
 
-// Night clock: 12:00 AM to 6:00 AM over the night length.
-function clockText(time, nightLength) {
-  const minutes = Math.min(359, (time / nightLength) * 360);
-  const h = Math.floor(minutes / 60);
-  const m = Math.floor(minutes % 60);
-  const hour = h === 0 ? 12 : h;
-  return `${hour}:${String(m).padStart(2, '0')} AM`;
-}
-
-function Panel({ id, title, open, onToggle, right, className = '', children }) {
+// The night as a line from 12 to 6, with a mark where naming opens.
+function NightLine({ time, tuning }) {
+  const { length } = tuning.night;
+  const open = tuning.naming.minTime;
   return (
-    <section className={`panel ${className}`}>
-      <div className="panel-head">
-        <button className="ph-title" onClick={() => onToggle(id)} aria-expanded={open}>
-          {title}
-        </button>
-        <div className="ph-right">
-          {right}
-          <button className="chev" onClick={() => onToggle(id)} aria-label={open ? `Collapse ${title}` : `Expand ${title}`}>
-            {open ? '▾' : '▸'}
-          </button>
-        </div>
-      </div>
-      {open && <div className="panel-body">{children}</div>}
-    </section>
+    <div className="night" role="img" aria-label={`Naming opens at ${clockText(open, length)}. The night ends at 6:00 AM.`}>
+      <span className="night-done" style={{ width: `${Math.min(100, (time / length) * 100)}%` }} />
+      <span className={`night-mark ${time >= open ? 'is-open' : ''}`} style={{ left: `${(open / length) * 100}%` }}>
+        <span>{time >= open ? 'Naming open' : 'Naming opens'}</span>
+      </span>
+      <span className="night-end">6</span>
+    </div>
   );
 }
 
+const KEYS = [
+  ['W A S D', 'Walk'],
+  ['Shift', 'Run while held, loud'],
+  ['E', 'Talk while held, loud'],
+  ['1 to 6', 'Tools'],
+  ['F', 'Lamp'],
+  ['Q', 'Open or shut a door'],
+  ['X', 'Examine'],
+  ['H', 'Walk to a hiding place'],
+  ['P or Esc', 'Pause'],
+];
+
+const ARROWS = [['up', 'M12 6l7 10H5z'], ['left', 'M6 12l10-7v14z'], ['right', 'M18 12L8 5v14z'], ['down', 'M12 18L5 8h14z']];
+
 export default function App() {
   const canvasRef = useRef(null);
+  const viewRef = useRef(null);
+  const worldRef = useRef(null);
   const gameRef = useRef(null);
   const keysRef = useRef({});
   const actionsRef = useRef([]);
@@ -128,69 +140,62 @@ export default function App() {
   const guideRef = useRef(!PREFS.guideDone); // the guide opens at the first visit until it is finished
   const evBufRef = useRef([]);
   const [hud, setHud] = useState(null);
-  const [open, setOpen] = useState({ tools: true, journal: true, log: true, help: false });
-  const [focus, setFocus] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [sureRestart, setSureRestart] = useState(false);
   const [guideOn, setGuideOn] = useState(!PREFS.guideDone);
-  // Level select: the chosen level is saved; the picker opens first and pauses the night.
+  const [guideStep, setGuideStep] = useState(0);
+  // Opening screen: the chosen place is saved; it opens first and holds the night.
   const validLevel = (i) => (Number.isInteger(i) && i >= 0 && i < LEVELS.length ? i : 0);
   const [levelIdx, setLevelIdx] = useState(validLevel(PREFS.level));
-  const { tuning } = LEVELS[levelIdx];
-  const guide = guideFor(tuning);
+  const level = LEVELS[levelIdx];
+  const { tuning } = level;
   const levelRef = useRef(levelIdx);
   const [picking, setPicking] = useState(true);
   const pickingRef = useRef(true);
-  const [guideStep, setGuideStep] = useState(0);
+  const [night, setNight] = useState(0); // counts new nights, so the casebook starts clean
+  const [touch, setTouch] = useState(TOUCH.matches);
   const [soundOn, setSoundOn] = useState({ started: false, muted: true, volume: sound.volume });
-  const [flash, setFlash] = useState({ meter: 0, clock: 0, ev: 0 });
-  const [menuOpen, setMenuOpen] = useState(false);
-  // The journal panel collapses by default on narrower screens, so the map gets the width.
-  const [journalOpen, setJournalOpen] = useState(() => window.innerWidth >= 1500);
-  const [naming, setNaming] = useState({ step: 0, pick: '' });
+  const [bookOpen, setBookOpen] = useState(false); // small screens only: the casebook covers the controls
+  const [wholeMap, setWholeMap] = useState(false); // small screens only: the whole plan, or close to the player
   const [toasts, setToasts] = useState([]);
+  const guide = guideFor(tuning, touch);
 
-  const toggle = (id) => setOpen((o) => ({ ...o, [id]: !o[id] }));
-
-  const chooseLevel = (i) => {
-    levelRef.current = i;
-    setLevelIdx(i);
-    savePrefs({ level: i });
-    gameRef.current = createGame(i);
-    actionsRef.current = [];
-    pickingRef.current = false;
-    setPicking(false);
-  };
-  const openPicker = () => {
-    pickingRef.current = true;
-    setPicking(true);
+  const setPause = (on) => {
+    pausedRef.current = on;
+    setPaused(on);
+    setSureRestart(false);
   };
 
   const restart = () => {
     gameRef.current = createGame(levelRef.current);
     actionsRef.current = [];
+    setNight((n) => n + 1);
+    setBookOpen(false);
+    setPause(false);
+  };
+
+  const showPlaces = (on) => {
+    pickingRef.current = on;
+    setPicking(on);
+  };
+
+  const startAt = (i) => {
+    levelRef.current = i;
+    setLevelIdx(i);
+    savePrefs({ level: i });
+    restart();
+    showPlaces(false);
   };
 
   const togglePause = () => {
     const g = gameRef.current;
-    if (!g || g.status !== 'playing' || guideRef.current) return;
-    pausedRef.current = !pausedRef.current;
-    setPaused(pausedRef.current);
+    if (!g || g.status !== 'playing' || guideRef.current || pickingRef.current) return;
+    setPause(!pausedRef.current);
   };
 
   const useTool = (key) => actionsRef.current.push(key);
 
-  const guess = (name) => {
-    const g = gameRef.current;
-    if (g) guessGhost(g, name);
-  };
-
-  const ruleOut = (name) => {
-    const g = gameRef.current;
-    if (g) g.ruledOut[name] = !g.ruledOut[name];
-  };
-
-  // Guide: opening it pauses the night; closing it resumes.
+  // Opening the guide holds the night; closing it lets the night run.
   const setGuide = (on) => {
     guideRef.current = on;
     setGuideOn(on);
@@ -198,9 +203,8 @@ export default function App() {
     else savePrefs({ guideDone: true });
   };
 
-  // Sound: the first click starts audio. Later clicks mute and unmute.
+  // The first click starts audio (browsers require a click); later clicks mute and unmute.
   const onSoundButton = () => {
-    // The first click starts audio (browsers require a click); later clicks mute and unmute.
     if (!sound.started) sound.unlock();
     else sound.setMuted(!sound.muted);
     setSoundOn({ started: sound.started, muted: sound.muted, volume: sound.volume });
@@ -212,28 +216,31 @@ export default function App() {
     savePrefs({ volume: v });
   };
 
-  const pushToast = (text) => {
+  const pushToast = (text, kind = '') => {
     const id = Math.random().toString(36).slice(2);
-    setToasts((t) => [...t, { id, text }].slice(-2));
+    setToasts((t) => [...t, { id, text, kind }].slice(-2));
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
   };
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => {
-      reduceRef.current = mq.matches;
-      setReduceMotion(mq.matches);
-    };
+    const sync = () => { reduceRef.current = mq.matches; };
+    const syncTouch = () => setTouch(TOUCH.matches);
     sync();
     mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    TOUCH.addEventListener('change', syncTouch);
+    return () => {
+      mq.removeEventListener('change', sync);
+      TOUCH.removeEventListener('change', syncTouch);
+    };
   }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
-    canvas.width = COLS * TILE;
-    canvas.height = ROWS * TILE;
+    canvas.width = COLS * TILE * SCALE;
+    canvas.height = ROWS * TILE * SCALE;
+    ctx.scale(SCALE, SCALE);
     gameRef.current = createGame(levelRef.current);
     // Test hook: only in development builds. It is removed from the release build.
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('debug')) {
@@ -248,8 +255,9 @@ export default function App() {
       keysRef.current[k] = true;
       if (e.repeat) return;
       if (KEY_TOOL[k]) actionsRef.current.push(KEY_TOOL[k]);
-      if (k === 'p') togglePause();
-      if (k === 'r') restart();
+      if (k === 'p' || k === 'escape') togglePause();
+      // R sits next to E, so it only starts a new night once this one is over.
+      if (k === 'r' && gameRef.current.status !== 'playing' && !pickingRef.current) restart();
     };
     const onUp = (e) => {
       keysRef.current[e.key.toLowerCase()] = false;
@@ -260,6 +268,16 @@ export default function App() {
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', onBlur);
+
+    // On small screens the map is larger than its window, so it follows the player.
+    const offset = (size, full, pos) => (full <= size ? (size - full) / 2 : Math.min(0, Math.max(size - full, size / 2 - pos * full)));
+    const follow = (g) => {
+      const view = viewRef.current;
+      const world = worldRef.current;
+      const x = offset(view.clientWidth, world.clientWidth, g.player.x / (COLS * TILE));
+      const y = offset(view.clientHeight, world.clientHeight, g.player.y / (ROWS * TILE));
+      world.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    };
 
     let raf;
     let last = performance.now();
@@ -282,29 +300,19 @@ export default function App() {
           actions: actionsRef.current.splice(0),
         };
         if (!g.paused && g.status === 'playing') step(g, input, dt);
-        // Sounds play right away. Visual cues are picked up by the 10 Hz update below.
+        // Sounds play right away. Messages are picked up by the 10 Hz update below.
         const evs = g.events.splice(0);
         for (const ev of evs) sound.play(ev.type);
         if (evs.length) evBufRef.current.push(...evs);
         draw(ctx, g);
+        follow(g);
         if (now - lastHud > 100) {
           lastHud = now;
-          const batch = evBufRef.current.splice(0);
-          if (batch.length) {
-            const bump = { meter: 0, clock: 0, ev: 0 };
-            for (const ev of batch) {
-              if (ev.type === 'footstep') bump.meter++;
-              if (ev.type === 'tick') bump.clock++;
-              if (ev.type === 'warning') pushToast('Something has woken. Stay quiet.');
-              if (ev.type === 'door') pushToast('A door opened or shut.');
-              if (ev.type === 'chaseStart') pushToast('It sees you! Break line of sight or hide.');
-              if (ev.type === 'evidence') { bump.ev++; pushToast(`Evidence found: ${EVIDENCE[ev.k]}.`); }
-            }
-            setFlash((f) => ({
-              meter: f.meter + bump.meter,
-              clock: f.clock + bump.clock,
-              ev: f.ev + bump.ev,
-            }));
+          for (const ev of evBufRef.current.splice(0)) {
+            if (ev.type === 'warning') pushToast('It has woken. Find a hiding place.', 'warn');
+            if (ev.type === 'door') pushToast('A door opened or shut.');
+            if (ev.type === 'chaseStart') pushToast('It sees you. Break its line of sight.', 'warn');
+            if (ev.type === 'evidence') pushToast(`Recorded: ${EVIDENCE[ev.k]}`, 'found');
           }
           setHud(snapshot(g));
         }
@@ -322,15 +330,12 @@ export default function App() {
   }, []);
 
   const h = hud;
-  const candidates = (name) => {
-    const ghost = GHOSTS.find((x) => x.name === name);
-    return Object.entries(h?.found || {}).every(([k, v]) => !v || ghost.ev.includes(k));
-  };
-  const over = h && h.status !== 'playing';
-  const guideActive = guideOn && !over;
-  const possibleCount = h ? GHOSTS.filter((g) => candidates(g.name) && !h.ruledOut[g.name]).length : GHOSTS.length;
+  const over = !!h && h.status !== 'playing';
+  const guiding = guideOn && !over && !picking;
+  const hunting = !!h && h.hunt.active && !over;
+  const say = (text) => (touch ? forTouch(text) : text);
 
-  // Touch controls: hold to move or run; tap to use.
+  // Touch controls: hold to move or run.
   const hold = (name) => ({
     onPointerDown: (e) => {
       e.preventDefault();
@@ -341,440 +346,191 @@ export default function App() {
     onPointerCancel: () => (keysRef.current[name] = false),
     onContextMenu: (e) => e.preventDefault(),
   });
-  const tap = (action) => ({
-    onPointerDown: (e) => {
-      e.preventDefault();
-      actionsRef.current.push(action);
-    },
-    onContextMenu: (e) => e.preventDefault(),
-  });
-
-  // Tool notes that show what each tool is reading right now.
-  const toolNote = (t) =>
-    (t.key === 'thermal' && h?.readings.cold && 'Cold air close by') ||
-    (t.key === 'lantern' && h?.readings.lantern && 'Flame bending') ||
-    (t.key === 'watch' && h?.readings.watch && 'Watch has stopped') ||
-    (t.key === 'tray' && h?.tray && 'Tray is down') ||
-    t.note;
 
   const endCard = () => {
-    if (!h || !over) return null;
-    const how =
-      h.endKind === 'won' ? 'You named the entity before dawn.' :
-      h.endKind === 'caught' ? `You were caught during hunt ${h.hunt.number} of ${h.hunt.total}.` :
-      h.endKind === 'wrong' ? 'You named the wrong entity twice.' :
-      'You reached dawn without naming the entity.';
-    const found = h.ghostEv.filter((k) => h.found[k]).length;
+    const how = {
+      won: `Named at ${clockText(h.time, tuning.night.length)}.`,
+      caught: h.hunt.number ? `It caught you in hunt ${h.hunt.number}.` : 'It caught you.',
+      wrong: 'You named the wrong entity twice.',
+    }[h.endKind] || 'Dawn came before you named it.';
     return (
-      <div className="overlay-card wide" role="dialog" aria-label="Night over">
-        <h2>{h.status === 'won' ? 'You named it.' : 'The night is lost.'}</h2>
-        <p className="end-how"><strong>How it ended:</strong> {how}</p>
-        <p><strong>It was the {h.ghostType}.</strong></p>
-        <h3 className="sec">Its three evidence types</h3>
+      <div className="card end" role="dialog" aria-label="Night over">
+        <h2>{h.status === 'won' ? 'You named it' : 'The night is lost'}</h2>
+        <p>{how} It was the <strong>{h.ghostType.replace(/^The /, '')}</strong>.</p>
         <ul className="end-ev">
           {h.ghostEv.map((k) => (
             <li key={k} className={h.found[k] ? 'is-found' : ''}>
-              {EVIDENCE[k]}: {h.found[k] ? 'you found it' : 'not found'}
+              <Icon name={k} size={26} />
+              <span>{EVIDENCE[k]}</span>
+              <small>{h.found[k] ? 'You found it' : 'Missed'}</small>
             </li>
           ))}
         </ul>
-        <p className="muted">You found {found} of 3. Hunts reached: {h.hunt.number} of {h.hunt.total}.</p>
-        <button className="primary" autoFocus onClick={restart}>Start a new night</button>
+        <div className="row">
+          <button onClick={() => showPlaces(true)}>Choose another place</button>
+          <button className="primary" autoFocus onClick={restart}>Start a new night</button>
+        </div>
       </div>
     );
   };
 
-  // Journal: name the entity in two steps (choose, then confirm).
-  const nameStep = () => {
-    const pickDefault = GHOSTS.find((g) => candidates(g.name) && !h?.ruledOut[g.name])?.name || GHOSTS[0].name;
-    if (naming.step === 0) {
-      return (
-        <>
-          <button className="primary name-btn" onClick={() => setNaming({ step: 1, pick: pickDefault })} disabled={!h || over || h.nameLocked}>
-            Name the entity
-          </button>
-          <p className="name-gate">
-            {h?.nameLocked
-              ? 'Wrong name. Survive this hunt before you name it again. A second wrong name loses the night.'
-              : `Needs ${tuning.naming.minTypes} evidence types, and the clock at ${clockText(tuning.naming.minTime, tuning.night.length)} or later. The first wrong name starts a hunt; the second loses the night.`}
-          </p>
-        </>
-      );
-    }
-    if (naming.step === 1) {
-      return (
-        <div className="name-box">
-          <label className="name-label">
-            Which entity?
-            <select value={naming.pick} onChange={(e) => setNaming({ step: 1, pick: e.target.value })}>
-              {GHOSTS.map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.name}{h?.ruledOut[g.name] ? ' (ruled out)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="name-row">
-            <button onClick={() => setNaming({ step: 0, pick: '' })}>Cancel</button>
-            <button className="primary" onClick={() => setNaming({ step: 2, pick: naming.pick })}>Review</button>
-          </div>
-        </div>
-      );
-    }
+  const guideCard = () => {
+    const s = guide[guideStep];
+    const lastStep = guideStep === guide.length - 1;
     return (
-      <div className="name-box">
-        <p>Name {naming.pick} as the entity? A correct name wins the night. The first wrong name starts a hunt. The second loses the night.</p>
-        <div className="name-row">
-          <button onClick={() => setNaming({ step: 1, pick: naming.pick })}>Back</button>
-          <button className="primary" onClick={() => { guess(naming.pick); setNaming({ step: 0, pick: '' }); }}>
-            Yes, name {naming.pick}
+      <div className="card guide" role="dialog" aria-label="First-night guide">
+        <div aria-live="polite" className="guide-body">
+          <h2>{s.title}</h2>
+          <p>{say(s.text)}</p>
+        </div>
+        <p className="guide-note">The night is paused. Step {guideStep + 1} of {guide.length}.</p>
+        <div className="row">
+          <button className="quiet" onClick={() => setGuide(false)}>Skip guide</button>
+          <button disabled={guideStep === 0} onClick={() => setGuideStep(guideStep - 1)}>Back</button>
+          <button className="primary" autoFocus onClick={() => (lastStep ? setGuide(false) : setGuideStep(guideStep + 1))}>
+            {lastStep ? 'Start the night' : 'Next'}
           </button>
         </div>
       </div>
     );
   };
 
-  const TOOL_ICON = {
-    thermal: <path d="M10 4a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z" />,
-    lantern: <path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-3 0-5 1-8z" />,
-    knock: <><rect x="5" y="9" width="10" height="10" rx="2" /><path d="M17 6l2-2M18 11h3M17 15l2 2" /></>,
-    dust: <><path d="M4 20l8-8" /><circle cx="16" cy="8" r="4" /></>,
-    watch: <><circle cx="12" cy="13" r="7" /><path d="M12 10v3l2 2M10 3h4" /></>,
-    tray: <path d="M3 14h18M5 14l2 6h10l2-6M7 14V9h10v5" />,
-  };
-  const ICON = {
-    flash: <path d="M8 4h8l-2 6h-4zM12 10v10M6 20h12" />,
-    door: <><rect x="6" y="3" width="12" height="18" /><circle cx="14" cy="12" r="1" /></>,
-    examine: <><circle cx="11" cy="11" r="6" /><path d="M16 16l5 5" /></>,
-    hide: <path d="M12 4a4 4 0 0 0-4 4v2H6v8h12v-8h-2V8a4 4 0 0 0-4-4z" />,
-  };
-  const Icon = ({ children }) => (
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
+  const pauseCard = () => (
+    <div className="card pause" role="dialog" aria-modal="true" aria-label="Paused">
+      <h2>Paused</h2>
+      <div className="pause-cols">
+        <div className="pause-acts">
+          <button className="primary" autoFocus onClick={() => setPause(false)}>Resume</button>
+          <button onClick={() => { setPause(false); setGuide(true); }}>Show the guide</button>
+          {sureRestart
+            ? <button className="danger" onClick={restart}>Yes, lose this night and restart</button>
+            : <button onClick={() => setSureRestart(true)}>Restart the night</button>}
+          <button onClick={() => showPlaces(true)}>Choose another place</button>
+          <button onClick={onSoundButton}>{!soundOn.started ? 'Turn sound on' : soundOn.muted ? 'Unmute' : 'Mute'}</button>
+          <label className="vol">
+            Volume
+            <input type="range" min="0" max="1" step="0.05" value={soundOn.volume} onChange={(e) => onVolume(parseFloat(e.target.value))} />
+          </label>
+        </div>
+        <dl className="keys">
+          {KEYS.map(([key, does]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{does}</dd></div>)}
+        </dl>
+      </div>
+    </div>
   );
-  const EV_ORDER = ['COLD', 'BENT', 'KNOCK', 'WET', 'STOP', 'SALT'];
+
+  const roomHint = h?.roomHint && !hunting && !over;
+  const noiseTiles = h ? Math.round(h.noiseKind === 'talk' ? TUNING.player.talkNoise : h.noise * TUNING.player.runNoise) : 0;
 
   return (
-    <div className={`app ${focus ? 'is-focus' : ''} ${reduceMotion ? 'reduce-motion' : ''} ${journalOpen ? '' : 'no-journal'}`}>
+    <div
+      className={`app ${hunting ? 'is-hunt' : ''} ${h?.state === 'chase' && !over ? 'is-chase' : ''} ${bookOpen ? 'is-book' : ''}`}
+      data-guide={guiding ? guide[guideStep].spot : undefined}
+    >
       {picking && (
-        <div className="level-select" role="dialog" aria-modal="true" aria-label="Choose a level">
-          <div className="level-select-box">
-            <h2>Choose a level</h2>
-            <p className="level-select-sub">Each level has its own rooms, hiding places, evidence and rules. Every night picks new evidence and a new entity. All but Hollow House also lock one door.</p>
-            <ul className="level-list">
-              {LEVELS.map((lv, i) => (
-                <li key={lv.id}>
-                  <button className={`level-card ${i === levelIdx ? 'is-current' : ''}`} onClick={() => chooseLevel(i)}>
-                    <span className="level-card-name">{lv.name}</span>
-                    <span className="level-card-blurb">{lv.blurb}</span>
-                    <span className="level-card-tags">
-                      {lv.rooms.length} rooms
-                      {lv.fog ? ' · fog' : ''}
-                      {lv.machines.length ? ' · running machines' : ''}
-                      {lv.shutters.length ? ' · turning dome' : ''}
-                      {lv.rooms.some((r) => r.floor === 'boards') ? ' · loud boards' : ''}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <Places
+          current={levelIdx}
+          canReturn={!!h && !over && h.time > 0}
+          onReturn={() => { showPlaces(false); setPause(false); }}
+          onStart={startAt}
+        />
       )}
+
       <header className="topbar">
-        <h1 className="brand">{LEVELS[levelIdx].name}</h1>
-        <span className="clock" key={`clock-${flash.clock}`} aria-label="Night clock">
-          {h ? clockText(h.time, tuning.night.length) : '12:00 AM'}
+        <span className="where">{level.name}</span>
+        <span className="clock">{h ? clockText(h.time, tuning.night.length) : '12:00 AM'}</span>
+        <NightLine time={h ? h.time : 0} tuning={tuning} />
+        <span className="state" role="status">
+          {hunting ? <><b>{h.hunt.number ? `Hunt ${h.hunt.number} of ${h.hunt.total}` : 'Hunt'}</b>, {STATE_LABEL[h.state] || 'it is awake'}</> : 'Quiet hours'}
         </span>
-        <span className={`chip chip-${h?.state || 'dormant'}`} aria-label="Entity state">
-          {h ? STATE_LABEL[h.state] : 'Quiet'}
-        </span>
-        <div className="top-actions">
-          <button onClick={openPicker} disabled={picking}>Levels</button>
-          <button onClick={togglePause} disabled={!h || over || guideActive || picking}>
-            {paused ? 'Resume (P)' : 'Pause (P)'}
-          </button>
-          <div className="menu-wrap">
-            <button aria-haspopup="true" aria-expanded={menuOpen} aria-controls="game-menu" onClick={() => setMenuOpen((m) => !m)}>
-              Menu
-            </button>
-            {menuOpen && (
-              <div id="game-menu" className="menu" role="group" aria-label="Game menu">
-                <button onClick={onSoundButton} aria-label="Sound">
-                  {!soundOn.started ? 'Turn sound on' : soundOn.muted ? 'Unmute' : 'Mute'}
-                </button>
-                <label className="vol">
-                  Volume
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={soundOn.volume}
-                    onChange={(e) => onVolume(parseFloat(e.target.value))}
-                    aria-label="Volume"
-                  />
-                </label>
-                <button onClick={() => { setGuide(true); setMenuOpen(false); }}>Guide</button>
-                <button onClick={() => { restart(); setMenuOpen(false); }}>Restart (R)</button>
-                <button onClick={() => { setFocus((f) => !f); setMenuOpen(false); }}>
-                  {focus ? 'Show panels' : 'Focus map'}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <button className="pause-btn" onClick={togglePause} disabled={!h || over || guiding || picking}>Pause</button>
       </header>
 
-      <div className="layout">
-        {/* A mouse click drops focus, so the tooltip closes and Space or WASD does not act on the button. */}
-        <nav className="icon-bar" aria-label="Tools" onClick={(e) => { if (e.detail) e.target.closest('button')?.blur(); }}>
-          {TOOLS.map((t) => {
-            const on = h && t.kind === 'toggle' && h.tools[t.key];
-            return (
-              <button
-                key={t.key}
-                className={`ibtn ${on ? 'is-on' : ''}`}
-                onClick={() => useTool(t.key)}
-                aria-label={`${t.label}, key ${t.num}`}
-                aria-pressed={t.kind === 'toggle' ? !!on : undefined}
-              >
-                <Icon>{TOOL_ICON[t.key]}</Icon>
-                <span className="ikey">{t.num}</span>
-                <span className="itip" role="tooltip">
-                  <strong>{t.label}</strong>
-                  <span>{toolNote(t)}{t.kind === 'toggle' ? (on ? ' · On' : ' · Off') : ''}</span>
-                </span>
-              </button>
-            );
-          })}
-          <button className={`ibtn ${h?.flash ? 'is-on' : ''}`} onClick={() => useTool('flash')} aria-label="Lamp beam, key F" aria-pressed={!!h?.flash}>
-            <Icon>{ICON.flash}</Icon>
-            <span className="ikey">F</span>
-            <span className="itip" role="tooltip">
-              <strong>Lamp beam</strong>
-              <span>{h?.lampLocked ? 'Battery drained' : 'Long beam, lights the way'}{h?.flash ? ' · On' : ' · Off'}</span>
-            </span>
-          </button>
-          <span className="ibar-sep" aria-hidden="true" />
-          {[['door', 'Door', 'Q'], ['examine', 'Examine', 'X'], ['hide', 'Hide', 'H']].map(([k, label, key]) => (
-            <button key={k} className="ibtn" onClick={() => useTool(k)} aria-label={`${label}, key ${key}`}>
-              <Icon>{ICON[k]}</Icon>
-              <span className="ikey">{key}</span>
-              <span className="itip" role="tooltip"><strong>{label}</strong><span>{label === 'Door' ? 'Open or shut the nearest door' : label === 'Examine' ? 'Check the nearest spot' : 'Walk to the nearest hiding place'}</span></span>
-            </button>
-          ))}
-          <button
-            className="ibtn jtoggle"
-            onClick={() => setJournalOpen((o) => !o)}
-            aria-label={journalOpen ? 'Hide journal' : 'Show journal'}
-            aria-expanded={journalOpen}
-            aria-controls="journal-rail"
-          >
-            <Icon><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" /></Icon>
-            <span className="itip" role="tooltip"><strong>Journal</strong><span>{journalOpen ? 'Hide the journal panel' : 'Show the journal panel'}</span></span>
-          </button>
-        </nav>
-
-        <section className="stage">
-          <div className={`canvas-wrap ${h?.state === 'chase' ? 'is-chase' : ''} ${h?.state === 'warning' ? 'is-warning' : ''}`}>
-            <canvas ref={canvasRef} role="img" aria-label={`Map of ${LEVELS[levelIdx].name}`} />
-            <div className="map-labels" aria-hidden="true">
-              {LEVELS[levelIdx].rooms.map((rm0) => {
-                const rm = { ...rm0, x: rm0.c, y: rm0.r };
-                return (
-                <span
-                  key={rm.id}
-                  className="room-name"
-                  style={{
-                    left: `calc(${((rm.id === 'clock' ? rm.x + 2 : rm.x) / COLS) * 100}% + 6px)`,
-                    top: `calc(${(rm.y / ROWS) * 100}% + 4px)`,
-                    width: `calc(${(((rm.id === 'clock' ? rm.w - 2 : rm.w) / COLS) * 100)}% - 10px)`,
-                  }}
-                >
-                  {rm.name}
-                </span>
-                );
-              })}
-              {h?.prompt && (
-                <span
-                  className="prompt"
-                  style={{
-                    left: `${(h.player.x / (COLS * TILE)) * 100}%`,
-                    top: `${((h.player.y - 28) / (ROWS * TILE)) * 100}%`,
-                  }}
-                >
-                  {h.prompt}
-                </span>
-              )}
+      <main className="table">
+        <section className="desk">
+          <div className="map-slot">
+            <div className={`map-view ${wholeMap ? 'is-whole' : ''}`} ref={viewRef}>
+              <div className="map-world" ref={worldRef}>
+                <canvas ref={canvasRef} role="img" aria-label={`Map of ${level.name}`} />
+                <div className="map-labels" aria-hidden="true">
+                  {level.rooms.map((rm) => {
+                    // A hiding place in the top-left corner pushes the name to its right.
+                    const inset = level.hiding.some(([c, r]) => c === rm.c && r === rm.r) ? 1 : 0;
+                    return (
+                      <span
+                        key={rm.id}
+                        className="room-name"
+                        style={{
+                          left: `calc(${((rm.c + inset) / COLS) * 100}% + 6px)`,
+                          top: `calc(${(rm.r / ROWS) * 100}% + 4px)`,
+                          width: `calc(${((rm.w - inset) / COLS) * 100}% - 10px)`,
+                        }}
+                      >
+                        {rm.name}
+                      </span>
+                    );
+                  })}
+                  {h?.prompt && (
+                    <span
+                      className="prompt"
+                      style={{
+                        left: `${(h.player.x / (COLS * TILE)) * 100}%`,
+                        top: `${((h.player.y - 20) / (ROWS * TILE)) * 100}%`,
+                      }}
+                    >
+                      {touch ? h.prompt.replace(/^\w · /, '') : h.prompt}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="toasts" role="status" aria-live="polite">
+                {toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}
+              </div>
+              <button className="zoom" onClick={() => setWholeMap((w) => !w)}>{wholeMap ? 'Close up' : 'Whole map'}</button>
             </div>
-            {over && (
-              <div className="overlay">{endCard()}</div>
-            )}
-            {/* Over the map, so it is clear why nothing moves. Waits for a level, so the first button gets focus. */}
-            {guideActive && !picking && (
-              <div className="overlay guide-overlay" role="dialog" aria-label="First-night guide">
-                <div className="guide">
-                  <div className="guide-head">
-                    <span className="guide-count">Guide {guideStep + 1} of {guide.length}</span>
-                    <button className="link" onClick={() => setGuide(false)}>Skip guide</button>
-                  </div>
-                  <div className="guide-body" aria-live="polite">
-                    <h3>{guide[guideStep].title}</h3>
-                    <p>{guide[guideStep].text}</p>
-                  </div>
-                  <p className="guide-note">The night is paused until you finish or skip this guide.</p>
-                  <div className="guide-actions">
-                    <button onClick={() => setGuideStep((s) => Math.max(0, s - 1))} disabled={guideStep === 0}>Back</button>
-                    {guideStep < guide.length - 1 ? (
-                      <button className="primary" autoFocus onClick={() => setGuideStep((s) => s + 1)}>Next</button>
-                    ) : (
-                      <button className="primary" onClick={() => setGuide(false)}>Start the night</button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-            {h && paused && !over && !guideActive && (
-              <div className="overlay" role="dialog" aria-label="Paused">
-                <div className="overlay-card">
-                  <h2>Paused</h2>
-                  <button className="primary" onClick={togglePause}>Resume</button>
-                </div>
-              </div>
-            )}
+            {over && !picking && <div className="veil">{endCard()}</div>}
+            {guiding && <div className="veil is-guide">{guideCard()}</div>}
           </div>
 
-          <div className="under-map">
-            {toasts.length > 0 && (
-              <div className="toasts" role="status" aria-live="polite">
-                {toasts.map((t) => (
-                  <div key={t.id} className="toast">{t.text}</div>
-                ))}
-              </div>
-            )}
-
-            <div className="hint" aria-live="polite">{h ? h.hint : ''}</div>
-            {h && h.roomHint && <div className="room-hint" aria-live="polite">{h.roomHint}</div>}
-
-            <div className="meter-row">
-              <span className="meter-label">Noise</span>
-              <div className="meter" role="meter" aria-label="Noise" aria-valuemin={0} aria-valuemax={1} aria-valuenow={h ? h.noise : 0}>
-                <div
-                  key={`meter-${flash.meter}`}
-                  className={`meter-fill kind-${h?.noiseKind || 'still'} ${flash.meter ? 'pulse' : ''}`}
-                  style={{ width: `${Math.round((h?.noise || 0) * 100)}%` }}
-                />
-              </div>
-              <span className="meter-text">{h ? NOISE_LABEL[h.noiseKind] : NOISE_LABEL.still}</span>
+          <div className="status">
+            <div className={`noise kind-${h?.noiseKind || 'still'}`} role="meter" aria-label="Noise, in tiles it carries" aria-valuemin={0} aria-valuemax={9} aria-valuenow={noiseTiles}>
+              <span className="pips" aria-hidden="true">
+                {Array.from({ length: 9 }, (_, i) => <i key={i} className={i < noiseTiles ? 'on' : ''} />)}
+              </span>
+              <span className="noise-text">{NOISE_LABEL[h?.noiseKind || 'still']}</span>
             </div>
+            <p className={`hint ${roomHint ? 'is-clue' : ''}`} aria-live="polite">{h ? say(roomHint ? h.roomHint : h.hint) : ''}</p>
+          </div>
 
-            <div className="legend">
-              <span><i className="lg solid" /> Certain</span>
-              <span><i className="lg dotted" /> Guess or memory</span>
-              <span><i className="lg mint" /> Evidence</span>
-              <span><i className="lg apricot" /> Warning</span>
-            </div>
+          {h && <Board h={h} onUse={useTool} />}
 
-            <div className="touch-pad" aria-label="Touch controls">
-              <div className="dpad">
-                <button className="tbtn d-up" aria-label="Move up" {...hold('t_up')}>▲</button>
-                <button className="tbtn d-left" aria-label="Move left" {...hold('t_left')}>◀</button>
-                <button className="tbtn d-right" aria-label="Move right" {...hold('t_right')}>▶</button>
-                <button className="tbtn d-down" aria-label="Move down" {...hold('t_down')}>▼</button>
-              </div>
-              <div className="actions">
-                <button className="tbtn" aria-label="Run (hold)" {...hold('t_run')}>Run</button>
-                <button className="tbtn" aria-label="Lamp" {...tap('flash')}>Lamp</button>
-                <button className="tbtn" aria-label="Door" {...tap('door')}>Door</button>
-                <button className="tbtn" aria-label="Examine" {...tap('examine')}>Examine</button>
-                <button className="tbtn wide" aria-label="Hide" {...tap('hide')}>Hide</button>
-              </div>
+          <div className="touch">
+            <div className="dpad" role="group" aria-label="Walk">
+              {ARROWS.map(([d, path]) => (
+                <button key={d} className={`d-${d}`} aria-label={`Walk ${d}`} {...hold(`t_${d}`)}>
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d={path} /></svg>
+                </button>
+              ))}
             </div>
+            <button className="t-run" {...hold('t_run')}>Run<small>hold, loud</small></button>
+            <button className="t-book" onClick={() => setBookOpen(true)}>Casebook</button>
           </div>
         </section>
 
-        <aside className="rail" id="journal-rail">
-          <Panel
-            id="journal"
-            title="Journal"
-            open={open.journal}
-            onToggle={toggle}
-            right={h && <span className="count">{possibleCount} possible</span>}
-          >
-            <p className="jmeta">{h && h.hunt.number > 0 ? `Hunt ${h.hunt.number} of ${h.hunt.total}` : 'Quiet hours'}</p>
-            <div className="jgrid" role="table" aria-label="Entities by evidence">
-              <div className="jrow jhead" role="row">
-                <span role="columnheader">Entity</span>
-                {EV_ORDER.map((k, i) => (
-                  <span key={k} role="columnheader" title={EVIDENCE[k]} aria-label={EVIDENCE[k]}>{i + 1}</span>
-                ))}
-              </div>
-              {GHOSTS.map((g) => {
-                const out = !!h?.ruledOut[g.name];
-                const possible = candidates(g.name);
-                const dim = out || !possible;
-                return (
-                  <div key={g.name} role="row" className={`jrow ${dim ? 'is-dim' : ''}`}>
-                    <button
-                      className="jname"
-                      role="rowheader"
-                      aria-pressed={out}
-                      aria-label={`${g.name}${out ? ', ruled out' : ''}${!possible ? ', no longer matches' : ''}. Press to ${out ? 'restore' : 'rule out'}`}
-                      onClick={() => ruleOut(g.name)}
-                    >
-                      {g.name}
-                    </button>
-                    {EV_ORDER.map((k) => {
-                      const has = g.ev.includes(k);
-                      const found = !!h?.found[k];
-                      const cls = !has ? 'none' : found ? 'found' : 'todo';
-                      return (
-                        <span
-                          key={k}
-                          role="cell"
-                          className={`jcell ${cls}`}
-                          aria-label={!has ? `${EVIDENCE[k]}: not its evidence` : found ? `${EVIDENCE[k]}: found` : `${EVIDENCE[k]}: could be it, not found yet`}
-                        />
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-            <ol className="ev-key">
-              {EV_ORDER.map((k, i) => (
-                <li key={k} className={h?.found[k] ? 'is-found' : ''}>
-                  <b>{i + 1}</b> {EVIDENCE[k]}{h?.found[k] ? ' · found' : ''}
-                </li>
-              ))}
-            </ol>
-            <p className="jkey muted">Solid = found. Dotted = could be it. Blank = not its evidence. Press a name to rule it out.</p>
-            <div className="name-area">{nameStep()}</div>
-          </Panel>
+        {h && (
+          <Casebook
+            key={night}
+            h={h}
+            tuning={tuning}
+            over={over}
+            onRuleOut={(name) => { const g = gameRef.current; g.ruledOut[name] = !g.ruledOut[name]; }}
+            onName={(name) => { guessGhost(gameRef.current, name); setBookOpen(false); }}
+            onClose={() => setBookOpen(false)}
+          />
+        )}
+      </main>
 
-          <Panel id="log" title="Night log" open={open.log} onToggle={toggle}>
-            <ol className="log">
-              {(h?.messages || []).slice(0, 8).map((m, i) => (
-                <li key={i}>{m}</li>
-              ))}
-            </ol>
-          </Panel>
-
-          <Panel id="help" title="Controls" open={open.help} onToggle={toggle}>
-            <ul className="help">
-              <li>Move: WASD or arrow keys</li>
-              <li>Run: hold Shift (loud)</li>
-              <li>Talk: hold E (loud)</li>
-              <li>Lamp: F · Tools: 1 to 6</li>
-              <li>Door: Q · Examine: X · Hide: H</li>
-              <li>Pause: P · Restart: R</li>
-              <li>Hiding spots (mint trim) hide you while you stay still.</li>
-            </ul>
-          </Panel>
-        </aside>
-      </div>
+      {paused && !over && !picking && <div className="veil is-full">{pauseCard()}</div>}
     </div>
   );
 }

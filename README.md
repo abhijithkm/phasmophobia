@@ -13,20 +13,22 @@ npm run dev
 
 ## How to play
 
-Find evidence with the right tool, hide during hunts, then name the entity in your journal before 6:00 AM. Naming needs two evidence types and a minimum time, shown in the journal. The first wrong name starts a hunt you must survive before naming again; the second loses the night.
+Find evidence with the right tool, hide during hunts, then name the entity in your casebook before 6:00 AM. Naming needs two evidence types and a minimum time, shown in the casebook. The first wrong name starts a hunt you must survive before naming again; the second loses the night.
 
 | Action | Key |
 |---|---|
 | Move / run / talk | WASD or arrows / Shift / E |
 | Tools / lamp | 1 to 6 / F |
 | Examine / door / hide | X / Q / H |
-| Pause / restart | P / R |
+| Pause | P or Esc |
+| New night, once this one is over | R |
 
 ## Code
 
 | File | Contents |
 |---|---|
-| `src/App.jsx` | React UI: level select, HUD, guide, journal, input, game loop |
+| `src/App.jsx` | React app: top bar, map, guide, pause and result cards, input, game loop |
+| `src/ui/` | Opening screen, bell board (tools), casebook (suspects) and icons |
 | `src/game.js` | Game rules, entity behaviour and all balance numbers (`TUNING`) |
 | `src/render.js` | Canvas drawing: floors, walls, light, entity, player |
 | `src/props.js` | Furniture and hiding-place art |

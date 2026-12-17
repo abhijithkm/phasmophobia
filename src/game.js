@@ -897,7 +897,11 @@ function updateHint(game) {
   if (game.hunt.active && g.state === 'investigate') return 'It heard something. Stop moving and keep quiet.';
   if (game.hunt.active && g.state === 'search') return 'It is searching near where it last saw you.';
   if (game.hunt.active) return 'Walking is quiet. Running and talking are loud.';
-  return 'Quiet hours. Gather evidence, then guess the entity in your journal.';
+  const { minTypes, minTime } = game.level.tuning.naming;
+  const types = Object.values(game.found).filter(Boolean).length;
+  if (types >= minTypes) return game.time >= minTime ? 'You can name it now. Choose a suspect in the casebook.' : 'You have enough to name it. Stay alive until naming opens.';
+  if (types >= typesAllowed(game)) return 'You can record more after the next hunt. Find a hiding place close by.';
+  return 'Quiet hours. Switch on a tool and search the rooms for its evidence.';
 }
 
 // Flavour text per evidence type. None of them names the tool.

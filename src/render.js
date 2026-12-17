@@ -1,4 +1,4 @@
-import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, canRecord, spotRevealed } from './game.js';
+import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, canRecord, createGame, spotRevealed } from './game.js';
 import { machineOn } from './levels/rules.js';
 import { FURNITURE_ART, HIDE_ART, drawProp } from './props.js';
 
@@ -8,8 +8,8 @@ const COL = {
   bg: '#1a0f24',
   floor: '#34224c',
   floorAlt: '#2e1d43',
-  wall: '#6a5690',
-  wallEdge: '#d2c3f2',
+  wall: '#2a1b3c',       // dark, so the rooms are the brightest part of the map
+  wallEdge: '#a892cf',
   door: '#8a789e',       // doorway marker (neutral; apricot is reserved for warnings)
   furniture: '#7e5fa8',
   furnitureEdge: '#dccdf7',
@@ -95,7 +95,7 @@ function tintBeam(ctx, game, p, R) {
 
 // Small label box used for "YOU" and "GHOST · HUNTING".
 function tag(ctx, text, x, y, color) {
-  ctx.font = '600 14px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = '700 15px "Alegreya Sans", system-ui, sans-serif';
   const w = ctx.measureText(text).width + 14;
   ctx.fillStyle = 'rgba(26,15,36,0.9)';
   ctx.fillRect(x - w / 2, y - 9, w, 18);
@@ -142,16 +142,18 @@ function drawFurniture(ctx, f) {
   const h = f.h * TILE - 6;
   // Drawn on its own canvas first, so the shadow follows the object's outline.
   const art = document.createElement('canvas');
-  art.width = w + 4;
-  art.height = h + 4;
-  if (drawProp(art.getContext('2d'), FURNITURE_ART, f.type, 2, 2, w, h)) {
+  art.width = (w + 4) * SCALE;
+  art.height = (h + 4) * SCALE;
+  const artCtx = art.getContext('2d');
+  artCtx.scale(SCALE, SCALE);
+  if (drawProp(artCtx, FURNITURE_ART, f.type, 2, 2, w, h)) {
     ctx.save();
     if (f.tall) {
       ctx.shadowColor = 'rgba(10,5,18,0.8)';
       ctx.shadowOffsetX = ctx.shadowOffsetY = 4;
       ctx.shadowBlur = 3;
     }
-    ctx.drawImage(art, x - 2, y - 2);
+    ctx.drawImage(art, x - 2, y - 2, w + 4, h + 4);
     ctx.restore();
     return;
   }
@@ -312,6 +314,8 @@ export function promptFor(game) {
   return null;
 }
 
+// Canvases are drawn at twice the map size, so they stay sharp on large and high-density screens.
+export const SCALE = 2;
 const staticCache = new WeakMap();
 function drawStatic(ctx, game) {
   const { level } = game;
@@ -417,12 +421,84 @@ function staticLayer(game) {
   let layer = staticCache.get(game);
   if (!layer) {
     layer = document.createElement('canvas');
-    layer.width = COLS * TILE;
-    layer.height = ROWS * TILE;
-    drawStatic(layer.getContext('2d'), game);
+    layer.width = COLS * TILE * SCALE;
+    layer.height = ROWS * TILE * SCALE;
+    const layerCtx = layer.getContext('2d');
+    layerCtx.scale(SCALE, SCALE);
+    drawStatic(layerCtx, game);
     staticCache.set(game, layer);
   }
   return layer;
+}
+
+// Floor plan for the opening screen: the same art as the map, with nobody in it.
+const plans = [];
+export function drawPlan(canvas, levelIndex) {
+  plans[levelIndex] ??= staticLayer(createGame(levelIndex));
+  canvas.width = COLS * TILE * SCALE;
+  canvas.height = ROWS * TILE * SCALE;
+  canvas.getContext('2d').drawImage(plans[levelIndex], 0, 0);
+}
+
+// The darkness has its own canvas. Cutting the light out of it leaves the map underneath untouched.
+let nightCanvas = null;
+function drawNight(ctx, game, W, H) {
+  const { player: p, time: t } = game;
+  if (!nightCanvas) {
+    nightCanvas = document.createElement('canvas');
+    nightCanvas.width = W;
+    nightCanvas.height = H;
+  }
+  const n = nightCanvas.getContext('2d');
+  n.globalCompositeOperation = 'source-over';
+  n.clearRect(0, 0, W, H);
+  n.fillStyle = 'rgba(12,7,22,0.5)';
+  n.fillRect(0, 0, W, H);
+  n.globalCompositeOperation = 'destination-out';
+  const reach = TUNING.lamp.visionRadius * TILE * 1.25;
+  const amb = n.createRadialGradient(p.x, p.y, 0, p.x, p.y, reach);
+  amb.addColorStop(0, 'rgba(0,0,0,1)');
+  amb.addColorStop(0.55, 'rgba(0,0,0,0.8)');
+  amb.addColorStop(1, 'rgba(0,0,0,0)');
+  n.fillStyle = amb;
+  n.beginPath();
+  n.arc(p.x, p.y, reach, 0, Math.PI * 2);
+  n.fill();
+  const beam = ELECTRONICS_RANGE * (1 + (game.reduceMotion ? 0 : Math.sin(t * 41) * 0.012 + Math.sin(t * 13.7) * 0.01));
+  if (p.flash) cutBeam(n, game, p, beam);
+  ctx.drawImage(nightCanvas, 0, 0, W, H);
+  // Warm lamplight on whatever the darkness uncovered.
+  const warm = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, reach);
+  warm.addColorStop(0, 'rgba(255,206,140,0.2)');
+  warm.addColorStop(1, 'rgba(255,206,140,0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = warm;
+  ctx.fillRect(p.x - reach, p.y - reach, reach * 2, reach * 2);
+  ctx.restore();
+  if (p.flash) {
+    ctx.save();
+    tintBeam(ctx, game, p, beam);
+    ctx.restore();
+  }
+}
+
+// How far the player's noise carries, drawn to scale. An entity inside this ring hears it.
+function drawNoiseRing(ctx, game) {
+  const { player: p } = game;
+  if (!game.noise) return;
+  const tiles = game.noiseKind === 'talk' ? TUNING.player.talkNoise : game.noise * TUNING.player.runNoise;
+  const loud = tiles > TUNING.player.walkNoise * 1.5;
+  ctx.save();
+  ctx.strokeStyle = loud ? COL.apricot : COL.you;
+  ctx.fillStyle = loud ? 'rgba(244,178,122,0.07)' : 'rgba(198,245,107,0.04)';
+  ctx.globalAlpha = loud ? 0.9 : 0.5;
+  ctx.lineWidth = loud ? 2 : 1.5;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, tiles * TILE, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function draw(ctx, game) {
@@ -435,7 +511,7 @@ export function draw(ctx, game) {
   ctx.fillStyle = COL.bg;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.drawImage(staticLayer(game), 0, 0);
+  ctx.drawImage(staticLayer(game), 0, 0, W, H);
 
   // Doors: a shut door is a solid bar that blocks walking and sight. An open door is a thin line.
   for (const [c, r] of level.doors) {
@@ -490,31 +566,24 @@ export function draw(ctx, game) {
     }
   }
 
-  // Night: soft plum darkness, cut away by the lamp's vision radius and the flashlight beam
-  ctx.save();
-  ctx.fillStyle = 'rgba(14,8,22,0.3)';
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'destination-out';
-  const R_AMB = TUNING.lamp.visionRadius * TILE;
-  const amb = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R_AMB);
-  amb.addColorStop(0, 'rgba(0,0,0,0.9)');
-  amb.addColorStop(0.7, 'rgba(0,0,0,0.5)');
-  amb.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = amb;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, R_AMB, 0, Math.PI * 2);
-  ctx.fill();
-  let R = ELECTRONICS_RANGE;
-  if (p.flash) {
-    R = ELECTRONICS_RANGE * (1 + (game.reduceMotion ? 0 : Math.sin(t * 41) * 0.012 + Math.sin(t * 13.7) * 0.01));
-    cutBeam(ctx, game, p, R);
+  // Fog: a soft grey-violet haze that thins near the player and drifts slowly.
+  if (level.fog) {
+    const R = level.fog.range * TILE;
+    const g = ctx.createRadialGradient(p.x, p.y, R * 0.45, p.x, p.y, R * 1.1);
+    g.addColorStop(0, 'rgba(203,189,230,0)');
+    g.addColorStop(1, 'rgba(150,150,196,0.24)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(190,186,226,0.10)';
+    for (let k = 0; k < 6; k++) {
+      const x = ((k * 97 + t * 14 * (k % 2 ? 1 : -1)) % W + W) % W;
+      const y = (k * 53 % H);
+      ctx.beginPath(); ctx.ellipse(x, y, 60, 22, 0, 0, Math.PI * 2); ctx.fill();
+    }
   }
-  ctx.restore();
-  if (p.flash) {
-    ctx.save();
-    tintBeam(ctx, game, p, R);
-    ctx.restore();
-  }
+
+  drawNight(ctx, game, W, H);
+  drawNoiseRing(ctx, game);
 
   // Running machines: a pulsing apricot dot in the room (the machine is the noise, and it hides footsteps).
   for (const m of level.machines || []) {
@@ -523,22 +592,6 @@ export function draw(ctx, game) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 6);
     ctx.fillStyle = `rgba(244,178,122,${0.35 + 0.4 * pulse})`;
     ctx.beginPath(); ctx.arc((rm.c + 0.6) * TILE, (rm.r + 0.6) * TILE, 6 + 2 * pulse, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // Fog: a soft grey-violet haze that thins near the player and drifts slowly.
-  if (level.fog) {
-    const R = level.fog.range * TILE;
-    const g = ctx.createRadialGradient(p.x, p.y, R * 0.45, p.x, p.y, R * 1.1);
-    g.addColorStop(0, 'rgba(203,189,230,0)');
-    g.addColorStop(1, 'rgba(203,189,230,0.42)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(203,189,230,0.10)';
-    for (let k = 0; k < 6; k++) {
-      const x = ((k * 97 + t * 14 * (k % 2 ? 1 : -1)) % W + W) % W;
-      const y = (k * 53 % H);
-      ctx.beginPath(); ctx.ellipse(x, y, 60, 22, 0, 0, Math.PI * 2); ctx.fill();
-    }
   }
 
   // Room names and the action prompt are DOM labels over the map (see App.jsx), so they keep 14px at any size.
