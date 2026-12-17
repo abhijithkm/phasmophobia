@@ -73,6 +73,7 @@ const guideFor = ({ naming, night }, touch) => [
 function snapshot(g) {
   const used = (k) => g.toolUsedAt[k] !== undefined && g.time - g.toolUsedAt[k] <= TUNING.spots.toolWindow;
   return {
+    level: g.level,
     status: g.status,
     endKind: g.endKind,
     nameLocked: g.nameLocked,
@@ -148,7 +149,7 @@ export default function App() {
   // Opening screen: the chosen place is saved; it opens first and holds the night.
   const validLevel = (i) => (Number.isInteger(i) && i >= 0 && i < LEVELS.length ? i : 0);
   const [levelIdx, setLevelIdx] = useState(validLevel(PREFS.level));
-  const level = LEVELS[levelIdx];
+  const level = hud?.level ?? LEVELS[levelIdx]; // tonight's floor plan
   const { tuning } = level;
   const levelRef = useRef(levelIdx);
   const [picking, setPicking] = useState(true);
@@ -168,8 +169,8 @@ export default function App() {
     setSureRestart(false);
   };
 
-  const restart = () => {
-    gameRef.current = createGame(levelRef.current);
+  const restart = (prepared) => {
+    gameRef.current = prepared ?? createGame(levelRef.current);
     actionsRef.current = [];
     setNight((n) => n + 1);
     setBookOpen(false);
@@ -181,11 +182,11 @@ export default function App() {
     setPicking(on);
   };
 
-  const startAt = (i) => {
+  const startAt = (i, prepared) => {
     levelRef.current = i;
     setLevelIdx(i);
     savePrefs({ level: i });
-    restart();
+    restart(prepared);
     showPlaces(false);
   };
 
@@ -385,7 +386,7 @@ export default function App() {
         </ul>
         <div className="row">
           <button onClick={() => showPlaces(true)}>Choose another place</button>
-          <button className="primary" autoFocus onClick={restart}>Start a new night</button>
+          <button className="primary" autoFocus onClick={() => restart()}>Start a new night</button>
         </div>
       </div>
     );
@@ -420,7 +421,7 @@ export default function App() {
           <button className="primary" autoFocus onClick={() => setPause(false)}>Resume</button>
           <button onClick={() => { setPause(false); setGuide(true); }}>Show the guide</button>
           {sureRestart
-            ? <button className="danger" onClick={restart}>Yes, lose this night and restart</button>
+            ? <button className="danger" onClick={() => restart()}>Yes, lose this night and restart</button>
             : <button onClick={() => setSureRestart(true)}>Restart the night</button>}
           <button onClick={() => showPlaces(true)}>Choose another place</button>
           <button onClick={onSoundButton}>{!soundOn.started ? 'Turn sound on' : soundOn.muted ? 'Unmute' : 'Mute'}</button>

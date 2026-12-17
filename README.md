@@ -35,4 +35,4 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | `src/ghosts.js` | Entities, evidence and tools |
 | `src/record.js` | Wins, earliest times and named entities, saved in the player's browser |
 | `src/sound.js` | Synthesised sound effects |
-| `src/levels/` | One data file per level, plus shared level rules |
+| `src/levels/` | One data file per place, shared level rules, and `generate.js`, which builds a new floor plan every night |

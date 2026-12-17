@@ -50,11 +50,11 @@ export const neededCells = (level) => [
   K(...pos(level.entity)),
 ];
 
-const cache = new Map();
+const cache = new WeakMap(); // by level object: every night has its own plan
 // Doors that may be locked: every needed cell is still reachable with the door locked,
 // both with shutters open and with shutters closed.
 export function lockCandidates(level) {
-  if (cache.has(level.id)) return cache.get(level.id);
+  if (cache.has(level)) return cache.get(level);
   const needed = neededCells(level);
   const ok = (seen) => needed.every((k) => seen.has(k));
   const out = [];
@@ -64,6 +64,6 @@ export function lockCandidates(level) {
     if (ok(reachableCells(level, { blockedDoor: k, shutterClosed: false })) &&
         ok(reachableCells(level, { blockedDoor: k, shutterClosed: true }))) out.push([c, r]);
   }
-  cache.set(level.id, out);
+  cache.set(level, out);
   return out;
 }

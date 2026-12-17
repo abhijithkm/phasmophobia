@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GHOSTS, LEVELS } from '../game.js';
+import { createGame, GHOSTS, LEVELS } from '../game.js';
 import { loadRecord } from '../record.js';
 import { drawPlan } from '../render.js';
 import { clockText } from './clock.js';
@@ -19,26 +19,28 @@ const recordText = (r, lv) =>
     ? (r?.nights ? 'Not won yet' : 'Not played yet')
     : `Won ${r.wins} of ${r.nights} ${r.nights === 1 ? 'night' : 'nights'}, earliest ${clockText(r.best, lv.tuning.night.length)}`;
 
-// Opening screen: choose a place and see its real floor plan before going in.
+// Opening screen: choose a place and see tonight's floor plan. Starting plays exactly that plan.
 export function Places({ current, canReturn, onReturn, onStart }) {
   const [i, setI] = useState(current);
   const [record] = useState(loadRecord); // read each time this screen opens
   const namedCount = GHOSTS.filter((g) => record.named[g.name]).length;
   const plan = useRef(null);
+  const nights = useRef([]); // one prepared night per place
+  const nightAt = (n) => (nights.current[n] ??= createGame(n));
   const lv = LEVELS[i];
-  useEffect(() => { drawPlan(plan.current, i); }, [i]);
+  useEffect(() => { drawPlan(plan.current, nightAt(i)); }, [i]);
   const notes = watchFor(lv);
   return (
     <div className="places" role="dialog" aria-modal="true" aria-label="Choose a place">
       <div className="places-in">
         <header>
           <h1>Hollow House</h1>
-          <p>Something is in the building. Work out what it is before six.</p>
+          <p>Something is in the building. Work out what it is before six. The rooms are never in the same place twice.</p>
         </header>
         <ul className="place-list">
           {LEVELS.map((p, n) => (
             <li key={p.id}>
-              <button className={`place ${n === i ? 'is-picked' : ''}`} aria-pressed={n === i} onClick={() => setI(n)} onDoubleClick={() => onStart(n)}>
+              <button className={`place ${n === i ? 'is-picked' : ''}`} aria-pressed={n === i} onClick={() => setI(n)} onDoubleClick={() => onStart(n, nightAt(n))}>
                 <span className="place-name">{p.name}<small>{recordText(record.places[p.id], p)}</small></span>
                 <span className="place-grade">{GRADE[n]}</span>
               </button>
@@ -68,7 +70,7 @@ export function Places({ current, canReturn, onReturn, onStart }) {
         </section>
         <div className="place-go">
           {canReturn && <button onClick={onReturn}>Back to the night</button>}
-          <button className="primary big" autoFocus onClick={() => onStart(i)}>Start the night</button>
+          <button className="primary big" autoFocus onClick={() => onStart(i, nightAt(i))}>Start the night</button>
         </div>
       </div>
     </div>

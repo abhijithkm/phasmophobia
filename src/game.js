@@ -5,6 +5,7 @@ import { VERITY_THEATRE } from './levels/theatre.js';
 import { COPPERLINE_LAUNDRY } from './levels/laundry.js';
 import { BLACKTHORN_OBSERVATORY } from './levels/observatory.js';
 import { floorNoise, machineOn, shutterWantsOpen, lockCandidates, reachableCells } from './levels/rules.js';
+import { generateLevel } from './levels/generate.js';
 import { GHOSTS, EVIDENCE, TOOLS, evidenceOf } from './ghosts.js';
 
 export { EVIDENCE, GHOSTS, TOOLS };
@@ -195,7 +196,7 @@ function placeEntity(game) {
 }
 
 export function createGame(levelIndex = 0, entityName = null) {
-  const level = LEVELS[levelIndex];
+  const level = generateLevel(LEVELS[levelIndex]);
   const grid = buildMap(level);
   for (const s of level.shutters) grid[s.r][s.c] = shutterWantsOpen(s, 0) ? '.' : '#';
   // One door is locked each night, chosen from doors that never cut off a needed cell.

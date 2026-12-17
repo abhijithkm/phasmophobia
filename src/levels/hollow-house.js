@@ -3,7 +3,7 @@
 export const HOLLOW_HOUSE = {
   id: 'hollow-house',
   name: 'Hollow House',
-  blurb: 'A clock hall, a winter parlour, a music room, a servants stair, a drying room, a chapel and a cellar door. The original house.',
+  blurb: 'A clock hall, a winter parlour, a music room, a servants stair, a drying room, a chapel and a cellar door.',
   cols: 30,
   rows: 17,
   rooms: [{"id":"clock","name":"Clock Hall","c":1,"r":1,"w":8,"h":6,"floor":"wood"},

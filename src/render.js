@@ -1,4 +1,4 @@
-import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, canRecord, createGame, spotRevealed } from './game.js';
+import { TILE, COLS, ROWS, ELECTRONICS_RANGE, FLASH_CONE, TUNING, canRecord, spotRevealed } from './game.js';
 import { machineOn } from './levels/rules.js';
 import { FURNITURE_ART, HIDE_ART, drawProp } from './props.js';
 
@@ -432,12 +432,10 @@ function staticLayer(game) {
 }
 
 // Floor plan for the opening screen: the same art as the map, with nobody in it.
-const plans = [];
-export function drawPlan(canvas, levelIndex) {
-  plans[levelIndex] ??= staticLayer(createGame(levelIndex));
+export function drawPlan(canvas, game) {
   canvas.width = COLS * TILE * SCALE;
   canvas.height = ROWS * TILE * SCALE;
-  canvas.getContext('2d').drawImage(plans[levelIndex], 0, 0);
+  canvas.getContext('2d').drawImage(staticLayer(game), 0, 0);
 }
 
 // The darkness has its own canvas. Cutting the light out of it leaves the map underneath untouched.
