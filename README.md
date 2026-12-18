@@ -27,6 +27,10 @@ The **nightly challenge** gives everyone the same place, floor plan and entity e
 | Pause | P or Esc |
 | New night, once this one is over | R |
 
+## Visitor counts
+
+Vercel Web Analytics counts visits, with no cookies and no server of our own. Switch it on in the Vercel project under Analytics; the counts appear there. Nothing is sent from `npm run dev`.
+
 ## Code
 
 | File | Contents |
