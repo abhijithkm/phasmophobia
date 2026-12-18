@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createGame, GHOSTS, LEVELS } from '../game.js';
 import { loadRecord } from '../record.js';
+import { createNightly, headline, msToNext, nightlyResult, share, streak, today, SHARED } from '../daily.js';
 import { drawPlan } from '../render.js';
 import { Portrait } from './Portrait.jsx';
 import { clockText } from './clock.js';
@@ -15,20 +16,33 @@ const watchFor = (lv) => [
   lv.lockable && 'One door is locked each night.',
 ].filter(Boolean);
 
+const untilNext = () => {
+  const min = Math.ceil(msToNext() / 60000);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+};
+
 const recordText = (r, lv) =>
   !r?.wins
     ? (r?.nights ? 'Not won yet' : 'Not played yet')
     : `Won ${r.wins} of ${r.nights} ${r.nights === 1 ? 'night' : 'nights'}, earliest ${clockText(r.best, lv.tuning.night.length)}`;
 
 // Opening screen: choose a place and see tonight's floor plan. Starting plays exactly that plan.
+// The nightly challenge is the first choice; it is index -1 here.
 export function Places({ current, canReturn, onReturn, onStart }) {
-  const [i, setI] = useState(current);
+  const [day] = useState(today);
+  const [played] = useState(() => nightlyResult(day));
+  const [i, setI] = useState(played || canReturn ? current : -1);
+  const [shared, setShared] = useState('');
   const [record] = useState(loadRecord); // read each time this screen opens
   const namedCount = GHOSTS.filter((g) => record.named[g.name]).length;
   const plan = useRef(null);
   const nights = useRef([]); // one prepared night per place
-  const nightAt = (n) => (nights.current[n] ??= createGame(n));
-  const lv = LEVELS[i];
+  const nightly = useRef(null);
+  const nightAt = (n) => (n < 0 ? (nightly.current ??= createNightly(day)) : (nights.current[n] ??= createGame(n)));
+  const daily = i < 0;
+  const lv = LEVELS[daily ? nightAt(-1).levelIndex : i];
+  const start = () => onStart(daily ? nightAt(-1).levelIndex : i, nightAt(i));
+  const wins = streak(day);
   useEffect(() => { drawPlan(plan.current, nightAt(i)); }, [i]);
   const notes = watchFor(lv);
   return (
@@ -39,6 +53,12 @@ export function Places({ current, canReturn, onReturn, onStart }) {
           <p>Something is in the building. Work out what it is before six. The rooms are never in the same place twice.</p>
         </header>
         <ul className="place-list">
+          <li>
+            <button className={`place nightly ${daily ? 'is-picked' : ''}`} aria-pressed={daily} onClick={() => setI(-1)} onDoubleClick={() => !played && start()}>
+              <span className="place-name">Nightly #{day.number}<small>{played ? headline(played) : 'Same night for everyone today'}</small></span>
+              <span className="place-grade">{played ? 'Done' : 'One try'}</span>
+            </button>
+          </li>
           {LEVELS.map((p, n) => (
             <li key={p.id}>
               <button className={`place ${n === i ? 'is-picked' : ''}`} aria-pressed={n === i} onClick={() => setI(n)} onDoubleClick={() => onStart(n, nightAt(n))}>
@@ -52,6 +72,14 @@ export function Places({ current, canReturn, onReturn, onStart }) {
           <canvas ref={plan} role="img" aria-label={`Floor plan of ${lv.name}`} />
         </figure>
         <div className="place-info">
+          {daily && (
+            <p className="nightly-note">
+              {played
+                ? <>You played today&apos;s night at {lv.name}: <b>{headline(played)}</b>.{wins > 1 && ` ${wins} wins in a row.`} The next one starts in {untilNext()}.</>
+                : <>Tonight everyone gets this floor plan at {lv.name}, and the same entity. You get one try, and leaving counts. {wins > 0 && `You have won ${wins} in a row.`}</>}
+              {shared && <b> {SHARED[shared]}</b>}
+            </p>
+          )}
           <p>{lv.blurb}</p>
           <ul>
             <li>You can name it from {clockText(lv.tuning.naming.minTime, lv.tuning.night.length)}.</li>
@@ -74,7 +102,9 @@ export function Places({ current, canReturn, onReturn, onStart }) {
         </section>
         <div className="place-go">
           {canReturn && <button onClick={onReturn}>Back to the night</button>}
-          <button className="primary big" autoFocus onClick={() => onStart(i, nightAt(i))}>Start the night</button>
+          {daily && played
+            ? <button className="primary big" autoFocus onClick={async () => setShared(await share(played))}>Share your result</button>
+            : <button className="primary big" autoFocus onClick={start}>{daily ? 'Start the nightly' : 'Start the night'}</button>}
         </div>
       </div>
     </div>

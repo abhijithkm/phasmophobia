@@ -5,13 +5,14 @@
 //   - every room has at least two ways out
 //   - places that lock a door still have one that can be locked without cutting anything off
 import { lockCandidates, reachableCells } from './rules.js';
+import { random } from '../random.js';
 
 const MIN_W = 6;
 const MIN_H = 4;
 const TRIES = 60;
 
 const K = (c, r) => `${c},${r}`;
-const rand = (n) => Math.floor(Math.random() * n);
+const rand = (n) => Math.floor(random() * n);
 const between = (a, b) => a + rand(b - a + 1);
 const pick = (list) => list[rand(list.length)];
 const shuffle = (list) => {
@@ -35,10 +36,10 @@ function splitRooms(cols, rows, count) {
   while (boxes.length < count) {
     const options = boxes.filter((b) => b.w > MIN_W * 2 || b.h > MIN_H * 2).sort((a, b) => area(b) - area(a));
     if (!options.length) return null;
-    const b = options[Math.random() < 0.75 ? 0 : rand(options.length)];
+    const b = options[random() < 0.75 ? 0 : rand(options.length)];
     const canV = b.w > MIN_W * 2;
     const canH = b.h > MIN_H * 2;
-    const vertical = canV && (!canH || Math.random() < b.w / (b.w + b.h * 1.4));
+    const vertical = canV && (!canH || random() < b.w / (b.w + b.h * 1.4));
     boxes.splice(boxes.indexOf(b), 1);
     if (vertical) {
       const w = between(MIN_W, b.w - MIN_W - 1);
@@ -111,7 +112,7 @@ function furnish(room, pieces, keepClear) {
       const atWall = x === room.c || x + w === room.c + room.w || y === room.r;
       // Tall pieces stand against a wall, unless they are big enough to be the centre of the room.
       const wantsWall = piece.tall && w * h < 6;
-      spots.push({ x, y, score: (wantsWall === atWall ? 0 : 1) + Math.random() * 0.9 });
+      spots.push({ x, y, score: (wantsWall === atWall ? 0 : 1) + random() * 0.9 });
     }
     spots.sort((a, b) => a.score - b.score);
     for (const { x, y } of spots) {
@@ -136,7 +137,7 @@ function build(base) {
   const boxes = splitRooms(cols, rows, base.rooms.length);
   if (!boxes) return null;
   // Rooms keep roughly their size order, so the big pieces land in big rooms, with some variety.
-  const bySize = [...base.rooms].sort((a, b) => area(b) * (0.75 + Math.random() * 0.5) - area(a) * (0.75 + Math.random() * 0.5));
+  const bySize = [...base.rooms].sort((a, b) => area(b) * (0.75 + random() * 0.5) - area(a) * (0.75 + random() * 0.5));
   boxes.sort((a, b) => area(b) - area(a));
   const boxFor = new Map(bySize.map((rm, i) => [rm.id, boxes[i]]));
   const rooms = base.rooms.map((rm) => ({ ...rm, ...boxFor.get(rm.id) }));

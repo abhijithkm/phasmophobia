@@ -3,6 +3,7 @@ import { createGame, step, guessGhost, typesAllowed, TUNING, EVIDENCE, GHOSTS, T
 import { draw, promptFor, SCALE } from './render.js';
 import { sound } from './sound.js';
 import { recordNight } from './record.js';
+import { saveNightly, resultOf, share, streak, SHARED } from './daily.js';
 import { Board, helpFor } from './ui/Board.jsx';
 import { Casebook } from './ui/Casebook.jsx';
 import { Places } from './ui/Places.jsx';
@@ -102,6 +103,7 @@ function snapshot(g) {
     ghostEv: [...g.ghost.ev],
     prompt: promptFor(g),
     player: { x: g.player.x, y: g.player.y },
+    nightly: g.nightly ?? null,
   };
 }
 
@@ -171,6 +173,7 @@ export default function App() {
   const [asked, setAsked] = useState(null); // tool the mouse or Tab is on
   const tipRef = useRef({ read: new Set(Array.isArray(PREFS.toolsRead) ? PREFS.toolsRead : []) });
   const [toasts, setToasts] = useState([]);
+  const [shared, setShared] = useState(''); // what happened when the result was last shared
   const [news, setNews] = useState(null); // what the last finished night added to the record
   const guide = guideFor(tuning, stick);
 
@@ -185,6 +188,7 @@ export default function App() {
     actionsRef.current = [];
     setNight((n) => n + 1);
     setTip(null);
+    setShared('');
     setRunOn(false);
     keysRef.current.t_run = false;
     setBookOpen(false);
@@ -201,6 +205,8 @@ export default function App() {
     levelRef.current = i;
     setLevelIdx(i);
     savePrefs({ level: i });
+    // The nightly try counts from the moment it starts.
+    if (prepared?.nightly) saveNightly(prepared.nightly, { ...resultOf(prepared), end: 'left' });
     restart(prepared);
     showPlaces(false);
   };
@@ -354,6 +360,7 @@ export default function App() {
           g.recorded = true;
           g.events.push({ type: g.status });
           setNews(recordNight({ levelId: g.level.id, won: g.status === 'won', time: g.time, entity: g.ghost.type }));
+          if (g.nightly) saveNightly(g.nightly, resultOf(g));
         }
         // Sounds play right away. Messages are picked up by the 10 Hz update below.
         const evs = g.events.splice(0);
@@ -420,6 +427,11 @@ export default function App() {
     return lines.length > 0 && <p className="end-news">{lines.join(' ')}</p>;
   };
 
+  const winsInARow = (won) => {
+    const n = streak();
+    return won && n > 1 ? `${n} wins in a row.` : '';
+  };
+
   const endCard = () => {
     const how = {
       won: `Named at ${clockText(h.time, tuning.night.length)}.`,
@@ -445,9 +457,17 @@ export default function App() {
             </li>
           ))}
         </ul>
+        {h.nightly && (
+          <p className="end-nightly">
+            {[`Nightly #${h.nightly.number} is done.`, winsInARow(h.status === 'won'), 'A new one starts at midnight.'].filter(Boolean).join(' ')}
+            {shared && <b> {SHARED[shared]}</b>}
+          </p>
+        )}
         <div className="row">
           <button onClick={() => showPlaces(true)}>Choose another place</button>
-          <button className="primary" autoFocus onClick={() => restart()}>Start a new night</button>
+          {h.nightly
+            ? <button className="primary" autoFocus onClick={async () => setShared(await share({ ...resultOf(gameRef.current), number: h.nightly.number }))}>Share your result</button>
+            : <button className="primary" autoFocus onClick={() => restart()}>Start a new night</button>}
         </div>
       </div>
     );
@@ -481,7 +501,7 @@ export default function App() {
         <div className="pause-acts">
           <button className="primary" autoFocus onClick={() => setPause(false)}>Resume</button>
           <button onClick={() => { setPause(false); setGuide(true); }}>Show the guide</button>
-          {sureRestart
+          {h?.nightly ? null : sureRestart
             ? <button className="danger" onClick={() => restart()}>Yes, lose this night and restart</button>
             : <button onClick={() => setSureRestart(true)}>Restart the night</button>}
           <button onClick={() => showPlaces(true)}>Choose another place</button>
@@ -525,7 +545,7 @@ export default function App() {
       )}
 
       <header className="topbar">
-        <span className="where">{level.name}</span>
+        <span className="where">{h?.nightly && <span className="badge">Nightly #{h.nightly.number}</span>}{level.name}</span>
         <span className="clock">{h ? clockText(h.time, tuning.night.length) : '12:00 AM'}</span>
         <NightLine time={h ? h.time : 0} tuning={tuning} />
         <span className="state" role="status">

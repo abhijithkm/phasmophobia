@@ -219,6 +219,12 @@ canvas { display: block; width: 100%; height: 100%; }
 .place.is-picked .place-grade, .place.is-picked small { color: var(--ink-2); }
 .place-plan { grid-area: plan; max-width: calc((100vh - 370px) * 30 / 17); width: 100%; }
 .place-plan canvas { height: auto; border-radius: 6px; }
+.place.nightly { border: 1px solid var(--violet); border-radius: 4px; margin-bottom: 8px; }
+.place.nightly:not(.is-picked) .place-grade { color: var(--violet); }
+.nightly-note { color: var(--text); }
+.end-nightly { color: var(--muted); }
+.end-nightly b { color: var(--mint); }
+.badge { display: inline-block; margin-right: 10px; padding: 3px 7px; border: 1px solid var(--violet); border-radius: 3px; font: 700 13px/1 var(--body); vertical-align: middle; color: var(--violet); }
 .place-info { grid-area: info; display: grid; gap: 10px; max-width: 68ch; }
 .place-info ul { color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .place-go { grid-area: go; display: flex; gap: 10px; }
@@ -301,6 +307,7 @@ canvas { display: block; width: 100%; height: 100%; }
   .where { grid-area: where; }
   .clock { grid-area: clock; }
   .where, .clock { font-size: 22px; }
+  .badge { display: none; }
   .clock { min-width: 0; }
   .state { grid-area: state; margin: 0; font-size: 15px; }
   .sound-btn { grid-area: sound; margin: 0; }

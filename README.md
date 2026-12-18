@@ -15,6 +15,8 @@ npm run dev
 
 Find evidence with the right tool, hide during hunts, then name the entity in your casebook before 6:00 AM. Naming needs two evidence types and a minimum time, shown in the casebook. The first wrong name starts a hunt you must survive before naming again; the second loses the night.
 
+The **nightly challenge** gives everyone the same place, floor plan and entity each day, with one try. The place follows the weekday: easiest on Monday, hardest on Saturday. Results are kept in the player's browser and can be shared without naming the entity.
+
 | Action | Key |
 |---|---|
 | Move / run / talk | WASD or arrows / Shift / E |
@@ -35,6 +37,8 @@ Find evidence with the right tool, hide during hunts, then name the entity in yo
 | `src/render.js` | Canvas drawing: floors, walls, light, entity, player |
 | `src/props.js` | Furniture and hiding-place art |
 | `src/ghosts.js` | Entities, evidence and tools |
+| `src/daily.js` | Nightly challenge: today's night from the date, one try, streak and the result to share |
+| `src/random.js` | Random numbers, seeded while a nightly is built so everyone gets the same night |
 | `src/record.js` | Wins, earliest times and named entities, saved in the player's browser |
 | `src/sound.js` | Sound effects and background atmosphere, made in code with no audio files |
 | `src/levels/` | One data file per place, shared level rules, and `generate.js`, which builds a new floor plan every night |

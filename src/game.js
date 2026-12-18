@@ -7,6 +7,7 @@ import { BLACKTHORN_OBSERVATORY } from './levels/observatory.js';
 import { floorNoise, machineOn, shutterWantsOpen, lockCandidates, reachableCells } from './levels/rules.js';
 import { generateLevel } from './levels/generate.js';
 import { GHOSTS, EVIDENCE, TOOLS, evidenceOf } from './ghosts.js';
+import { random } from './random.js';
 
 export { EVIDENCE, GHOSTS, TOOLS };
 
@@ -159,7 +160,7 @@ function log(game, msg) {
 function pickN(list, n) {
   const copy = [...list];
   const out = [];
-  while (out.length < n && copy.length) out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
+  while (out.length < n && copy.length) out.push(copy.splice(Math.floor(random() * copy.length), 1)[0]);
   return out;
 }
 
@@ -209,13 +210,13 @@ export function createGame(levelIndex = 0, entityName = null) {
   if (level.lockable) {
     const cands = lockCandidates(level);
     if (cands.length) {
-      const [lc, lr] = cands[Math.floor(Math.random() * cands.length)];
+      const [lc, lr] = cands[Math.floor(random() * cands.length)];
       grid[lr][lc] = '#';
       lockedKey = `${lc},${lr}`;
     }
   }
   const start = centerOf(level.start.x, level.start.y);
-  const ghostType = GHOSTS.find((x) => x.name === entityName) || GHOSTS[Math.floor(Math.random() * GHOSTS.length)];
+  const ghostType = GHOSTS.find((x) => x.name === entityName) || GHOSTS[Math.floor(random() * GHOSTS.length)];
   const ent = centerOf(level.entity.x, level.entity.y);
   const doorSet = new Set(level.doors.map(([c, r]) => `${c},${r}`));
 
@@ -428,7 +429,7 @@ function tilesNear(game, ent, c0, r0, radius) {
   return out;
 }
 
-const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+const pickOne = (list) => list[Math.floor(random() * list.length)];
 
 // Walk along a path at `speed` tiles/s. Returns true when the path is finished.
 function followPath(ent, speed, dt) {
@@ -628,7 +629,7 @@ function setState(game, s) {
 function pickRoamTarget(game) {
   const g = game.ghost;
   const doorTiles = [...game.doorSet].map((k) => k.split(',').map(Number));
-  if (Math.random() < game.level.tuning.entity.hideCheckChance) {
+  if (random() < game.level.tuning.entity.hideCheckChance) {
     const [c, r] = pickOne(game.level.hiding);
     return { c, r };
   }
@@ -636,12 +637,12 @@ function pickRoamTarget(game) {
     const [c, r] = pickOne(doorTiles);
     return { c, r };
   }
-  if (game.evSpots.length && Math.random() < game.level.tuning.entity.evidenceSpotChance) {
+  if (game.evSpots.length && random() < game.level.tuning.entity.evidenceSpotChance) {
     const s = pickOne(game.evSpots);
     return { c: s.c, r: s.r };
   }
-  const c = Math.floor(Math.random() * COLS);
-  const r = Math.floor(Math.random() * ROWS);
+  const c = Math.floor(random() * COLS);
+  const r = Math.floor(random() * ROWS);
   return solidFor(g, ch(game.grid, c, r)) ? pickRoamTarget(game) : { c, r };
 }
 
